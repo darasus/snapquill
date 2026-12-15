@@ -9,7 +9,7 @@ A native macOS menu bar app for capturing screenshots, marking them up, and copy
 
 ## Get started
 
-[GitHub Releases](https://github.com/darasus/snapquill/releases) lists packaged builds after the first pull request merges into `main`. Choose **arm64** for Apple silicon or **x64** for Intel. Open the DMG and drag Snapquill to Applications, or extract the ZIP. Each release states whether Apple notarized the build.
+Download Snapquill from the [latest release](https://github.com/darasus/snapquill/releases/latest). Choose **arm64** for Apple silicon or **x64** for Intel. Open the DMG and drag Snapquill to Applications, or extract the ZIP. Each release states whether Apple notarized the build.
 
 ### Build from source
 
@@ -60,9 +60,9 @@ This initial version focuses on still images. Video recording, scrolling capture
 
 ## Releases
 
-A merged pull request into `main` triggers the [release workflow](.github/workflows/release.yml). It tests the merged commit, builds both architectures, verifies the DMGs and ZIPs, tags that commit, and publishes one GitHub Release with generated notes and `SHA256SUMS.txt`. Direct pushes run the build and packaging checks without publishing. Pull requests run tests and build the local app without signing credentials.
+Every push to `main`, including a merged pull request, triggers the [release workflow](.github/workflows/release.yml). It tests the new tip of `main`, builds both architectures, verifies the DMGs and ZIPs, tags that commit, and publishes one GitHub Release with generated notes and `SHA256SUMS.txt`. Open pull requests run tests and build the local app without signing credentials.
 
-The first version is `0.1.0`. Each merge increments the highest stable tag’s patch number. To start a new minor or major series, raise `CFBundleShortVersionString` in `Resources/Info.plist` in the pull request. The workflow stamps both version fields in the packaged apps and leaves the source tree unchanged.
+The first version is `0.1.0`. Each new release increments the highest stable tag’s patch number. To start a new minor or major series, raise `CFBundleShortVersionString` in `Resources/Info.plist`. The workflow stamps both version fields in the packaged apps and leaves the source tree unchanged.
 
 If upload fails, rerun the failed workflow. It resumes the draft for the same tag and leaves already published releases intact. To exercise the versioning and retry logic locally without publishing, run `./Scripts/test-release.sh`.
 
