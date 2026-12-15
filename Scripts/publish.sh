@@ -3,6 +3,10 @@
 set -euo pipefail
 version="${1:?Missing release version}"
 signed="${2:?Missing signing status}"
+if [[ "$signed" != true ]]; then
+    echo "Only signed and notarized builds can be published." >&2
+    exit 1
+fi
 tag="v$version"
 : "${GITHUB_SHA:?}" "${GITHUB_REPOSITORY:?}"
 if [[ "$GITHUB_REF" != refs/heads/main || "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
@@ -30,15 +34,10 @@ if draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"; then
         exit 0
     fi
 else
-    if [[ "$signed" == true ]]; then
-        status="Signed with Developer ID and notarized by Apple."
-    else
-        status="Ad hoc signed. This build is not notarized by Apple and macOS may block it on first launch."
-    fi
     gh release create "$tag" --verify-tag --draft --title "Snapquill $version" --generate-notes \
         --notes "For macOS 14 or later, download **arm64** for Apple silicon or **x64** for Intel. Open the DMG and drag Snapquill to Applications, or use the ZIP.
 
-$status"
+Signed with Developer ID and notarized by Apple."
 fi
 
 # Retrying a failed upload replaces only draft assets. Publish all downloads together.

@@ -43,9 +43,10 @@ jobs:
           ./Scripts/build.sh arm64 "$VERSION"
           ./Scripts/build.sh x64 "$VERSION"
 
-      - name: Package release downloads
+      - name: Sign, notarize and verify downloads
         id: package
         env:
+          REQUIRE_SIGNING: "true"
           MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}

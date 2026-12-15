@@ -66,9 +66,17 @@ The first version is `0.1.0`. Each new release increments the highest stable tag
 
 If upload fails, rerun the failed workflow. It resumes the draft for the same tag and leaves already published releases intact. To exercise the versioning and retry logic locally without publishing, run `./Scripts/test-release.sh`.
 
-### Optional Apple signing
+### Apple signing and notarization
 
-With no Apple credentials configured, releases use ad hoc signatures and macOS may block them on first launch. To enable Developer ID signing and notarization, configure these GitHub Actions repository secrets under **Settings → Secrets and variables → Actions**.
+New GitHub releases require a Developer ID Application signature and Apple notarization. The workflow signs the app with hardened runtime, signs the DMG, submits it to Apple, and staples and validates the tickets for both the DMG and the app in the ZIP.
+
+To configure a repository, export your Developer ID Application certificate and private key as a password-protected .p12 in Keychain Access. Run the following in Terminal from the repository root.
+
+```sh
+./Scripts/setup-signing.sh /path/to/Certificates.p12
+```
+
+Check the displayed repository name before continuing. Enter the export password, Apple Account email, and an [app-specific password](https://account.apple.com/). The script checks the credentials with Apple and stores the following GitHub Actions secrets in that repository.
 
 | Secret | Value |
 | --- | --- |
