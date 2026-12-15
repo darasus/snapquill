@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 
 public enum CaptureMode: String, CaseIterable {
     case area = "Capture Area"
@@ -17,6 +18,13 @@ public enum CaptureMode: String, CaseIterable {
 }
 
 public enum Files {
+    /// Finish decoding before the capture task deletes the temporary file.
+    public static func loadCapture(_ url: URL) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        return CGImageSourceCreateImageAtIndex(source, 0, options)
+    }
+
     public static func name(at date: Date = Date()) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

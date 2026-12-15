@@ -14,6 +14,22 @@ final class CoreTests: XCTestCase {
         }
     }
 
+    func testCaptureCanBeExportedAfterTemporaryFileRemoval() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        let original = try sample().source
+        let png = try XCTUnwrap(NSBitmapImageRep(cgImage: original).representation(using: .png, properties: [:]))
+        try png.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let image = try XCTUnwrap(Files.loadCapture(url))
+        try FileManager.default.removeItem(at: url)
+
+        let exported = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        let decoded = try XCTUnwrap(NSBitmapImageRep(data: exported))
+        XCTAssertEqual(decoded.pixelsWide, original.width)
+        XCTAssertLessThan(try XCTUnwrap(decoded.colorAt(x: 2, y: 2)).redComponent, 0.1)
+        XCTAssertGreaterThan(try XCTUnwrap(decoded.colorAt(x: 2, y: 70)).redComponent, 0.9)
+    }
+
     func testRepeatedSaveNeverOverwrites() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)

@@ -47,9 +47,7 @@ enum CaptureService {
                 if mode != .screen && process.terminationStatus <= 1 { return nil }
                 throw CaptureFailure.failed
             }
-            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-            else { throw CaptureFailure.failed }
+            guard let image = Files.loadCapture(file) else { throw CaptureFailure.failed }
             return image
         }.value
     }
