@@ -1,0 +1,77 @@
+name: Release
+
+# Build from the trusted main ref, including when a fork's PR was merged.
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: snapquill-releases
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test app and release logic
+        run: |
+          swift test
+          ./Scripts/test-release.sh
+
+      - name: Identify merged pull request and version
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq ".[] | select(.base.ref == \"main\" and .merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\") | .number")"
+          if [[ -z "$pr" ]]; then
+            echo "Direct push. Building both architectures without publishing."
+          else
+            echo "Merged PR #$pr"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+          version="$(./Scripts/release-version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build Apple silicon and Intel bundles
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          ./Scripts/build.sh arm64 "$VERSION"
+          ./Scripts/build.sh x64 "$VERSION"
+
+      - name: Verify packaging on direct pushes
+        if: steps.release.outputs.publish != 'true'
+        run: ./Scripts/package.sh "${{ steps.release.outputs.version }}"
+
+      - name: Package release downloads
+        if: steps.release.outputs.publish == 'true'
+        id: package
+        env:
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: ./Scripts/package.sh "${{ steps.release.outputs.version }}"
+
+      - name: Publish GitHub release
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+          SIGNED: ${{ steps.package.outputs.signed }}
+        run: ./Scripts/publish.sh "$VERSION" "$SIGNED"

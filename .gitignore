@@ -4,3 +4,7 @@
 DerivedData/
 xcuserdata/
 dist/
+
+# Local code signing exports
+*.p12
+*.pfx

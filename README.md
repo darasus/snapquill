@@ -9,6 +9,10 @@ A native macOS menu bar app for capturing screenshots, marking them up, and copy
 
 ## Get started
 
+[GitHub Releases](https://github.com/darasus/snapquill/releases) lists packaged builds after the first pull request merges into `main`. Choose **arm64** for Apple silicon or **x64** for Intel. Open the DMG and drag Snapquill to Applications, or extract the ZIP. Each release states whether Apple notarized the build.
+
+### Build from source
+
 Build on macOS 14 or later with Xcode 16 or newer and the Xcode command line tools.
 
 ```sh
@@ -53,5 +57,27 @@ Redaction is flattened into exported images. **The original remains unredacted**
 Open `Package.swift` in Xcode, or run `swift test` from the repository root. The tests exercise rendering, crop coordinates, undo and redo, history, file collisions, and capture arguments without taking a screenshot. For manual testing, build and run the app bundle to give macOS a consistent app identifier.
 
 This initial version focuses on still images. Video recording, scrolling capture, and hosted sharing are outside its current scope.
+
+## Releases
+
+A merged pull request into `main` triggers the [release workflow](.github/workflows/release.yml). It tests the merged commit, builds both architectures, verifies the DMGs and ZIPs, tags that commit, and publishes one GitHub Release with generated notes and `SHA256SUMS.txt`. Direct pushes run the build and packaging checks without publishing. Pull requests run tests and build the local app without signing credentials.
+
+The first version is `0.1.0`. Each merge increments the highest stable tag’s patch number. To start a new minor or major series, raise `CFBundleShortVersionString` in `Resources/Info.plist` in the pull request. The workflow stamps both version fields in the packaged apps and leaves the source tree unchanged.
+
+If upload fails, rerun the failed workflow. It resumes the draft for the same tag and leaves already published releases intact. To exercise the versioning and retry logic locally without publishing, run `./Scripts/test-release.sh`.
+
+### Optional Apple signing
+
+With no Apple credentials configured, releases use ad hoc signatures and macOS may block them on first launch. To enable Developer ID signing and notarization, configure these GitHub Actions repository secrets under **Settings → Secrets and variables → Actions**.
+
+| Secret | Value |
+| --- | --- |
+| `MAC_CSC_LINK` | Base64-encoded Developer ID Application certificate and private key exported as a .p12 |
+| `MAC_CSC_KEY_PASSWORD` | Export password for the .p12, if set |
+| `APPLE_ID` | Apple account email |
+| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for notarization |
+| `APPLE_TEAM_ID` | Apple Developer team ID |
+
+Incomplete credentials or a failed notarization stop publication. Keep the certificate and credentials out of the repository.
 
 [MIT license](LICENSE)
