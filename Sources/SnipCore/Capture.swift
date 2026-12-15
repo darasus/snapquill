@@ -4,8 +4,8 @@ import ImageIO
 public enum CaptureMode: String, CaseIterable {
     case area = "Capture Area"
     case window = "Capture Window"
-    case screen = "Capture Full Screen"
-    case text = "Recognize Text"
+    case screen = "Full Screen"
+    case text = "Copy Text"
 
     public var arguments: [String] {
         let options = ["-x", "-t", "png"]

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Carbon.HIToolbox
 import SnipCore
 
 @main
@@ -14,6 +15,8 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     }
 
     @Published var history = History<Shot>()
+    @Published var selection: CaptureMode?
+    @Published var showingSettings = false
     @Published var busy = false
     @Published var delay = 0
     @Published var message: String?
@@ -35,11 +38,20 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     private var preview: NSPanel?
     private var pins: [UUID: NSPanel] = [:]
     private var editors: [NSWindow: UUID] = [:]
+    private var countdown: Task<Void, Never>?
     private var dismissal: Task<Void, Never>?
     private(set) var shortcuts: Shortcuts!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        installEditMenu()
+        installMainMenu()
+        // Only handle navigation inside our own popover. Leave menu tracking and other windows alone.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.popover.isShown,
+                  event.window === self.popover.contentViewController?.view.window,
+                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+            else { return event }
+            return self.navigate(event.keyCode) ? nil : event
+        }
         shortcuts = Shortcuts { [weak self] mode in self?.capture(mode) }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let button = statusItem.button!
@@ -52,9 +64,25 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         popover.contentViewController = NSHostingController(rootView: Dashboard(controller: self))
     }
 
-    private func installEditMenu() {
+    private func installMainMenu() {
         let bar = NSMenu()
+        let application = NSMenuItem()
+        let applicationMenu = NSMenu()
+        applicationMenu.addItem(withTitle: "Quit Snapquill", action: #selector(NSApp.terminate(_:)), keyEquivalent: "q")
+        application.submenu = applicationMenu
+        bar.addItem(application)
+        let file = NSMenuItem()
+        let fileMenu = NSMenu(title: "File")
+        fileMenu.addItem(withTitle: "Open Image…", action: #selector(openImage), keyEquivalent: "o").target = self
+        fileMenu.addItem(withTitle: "Save As…", action: #selector(MarkupSession.saveImage), keyEquivalent: "s")
+        fileMenu.addItem(withTitle: "Copy & Close", action: #selector(MarkupSession.copyImage), keyEquivalent: "\r")
+        fileMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        file.submenu = fileMenu
+        bar.addItem(file)
         let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: #selector(MarkupSession.undoMark), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: #selector(MarkupSession.redoMark), keyEquivalent: "Z")
+        edit.addItem(.separator())
         for (title, action, key) in [
             ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
             ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a"),
@@ -67,9 +95,37 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         NSApp.mainMenu = bar
     }
 
+    private func navigate(_ key: UInt16) -> Bool {
+        if Int(key) == kVK_Escape { back(); return true }
+        guard !showingSettings, !busy else { return false }
+        let modes = CaptureMode.allCases
+        switch Int(key) {
+        case kVK_DownArrow, kVK_UpArrow:
+            let step = Int(key) == kVK_DownArrow ? 1 : -1
+            let index = selection.flatMap { modes.firstIndex(of: $0) } ?? (step == 1 ? -1 : 0)
+            selection = modes[(index + step + modes.count) % modes.count]
+        case kVK_Return, kVK_ANSI_KeypadEnter:
+            guard let selection else { return false }
+            capture(selection)
+        default: return false
+        }
+        return true
+    }
+
+    func back() {
+        if showingSettings { showingSettings = false }
+        else { popover.performClose(nil) }
+    }
+
     @objc private func toggle() {
+        if let countdown {
+            countdown.cancel()
+            return
+        }
         if popover.isShown { popover.performClose(nil); return }
         guard let button = statusItem.button else { return }
+        showingSettings = false
+        selection = nil
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeFirstResponder(nil)
     }
@@ -80,9 +136,11 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         popover.performClose(nil)
         dismiss()
         let seconds = delay
-        Task {
+        let captureTask = Task {
             defer {
                 busy = false
+                countdown = nil
+                statusItem.button?.toolTip = "Snapquill"
                 statusItem.button?.title = ""
                 statusItem.length = NSStatusItem.squareLength
             }
@@ -90,14 +148,17 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
                 try await Task.sleep(for: .milliseconds(200))
                 if seconds > 0 {
                     statusItem.length = NSStatusItem.variableLength
+                    statusItem.button?.toolTip = "Cancel capture"
                     for remaining in (1...seconds).reversed() {
-                        statusItem.button?.title = " \(remaining)"
+                        statusItem.button?.title = " \(remaining)  ×"
                         try await Task.sleep(for: .seconds(1))
                     }
                     statusItem.button?.title = ""
                     statusItem.length = NSStatusItem.squareLength
                     try await Task.sleep(for: .milliseconds(100))
                 }
+                countdown = nil
+                statusItem.button?.toolTip = "Snapquill"
                 guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
                     throw CaptureFailure.permission
                 }
@@ -113,8 +174,11 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
                 } else {
                     accept(Shot(image: image))
                 }
+            } catch is CancellationError {
+                return
             } catch { report(error) }
         }
+        if seconds > 0 { countdown = captureTask }
     }
 
     func accept(_ shot: Shot) {
@@ -182,14 +246,16 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
 
     private func showPreview(_ shot: Shot) {
         dismiss()
-        preview = floating(PreviewCard(shot: shot, controller: self), size: NSSize(width: 324, height: 236))
+        let card = PreviewCard(shot: shot, controller: self)
+        preview = floating(card, size: card.size)
     }
 
     private func toast(_ text: String) {
         dismiss()
         let content = Label(text, systemImage: "checkmark.circle.fill")
-            .font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
-            .frame(width: 190, height: 46).background(.black.opacity(0.86), in: Capsule())
+            .font(.system(size: 14, weight: .medium))
+            .symbolRenderingMode(.hierarchical)
+            .frame(width: 190, height: 46).floatingSurface(Capsule())
         preview = floating(content, size: NSSize(width: 190, height: 46))
         dismissal = Task {
             try? await Task.sleep(for: .seconds(1.6))
@@ -232,7 +298,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         pins[id] = panel
     }
 
-    func openImage() {
+    @objc func openImage() {
         popover.performClose(nil)
         NSApp.activate()
         let panel = NSOpenPanel()
@@ -259,19 +325,21 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
             return
         }
         dismiss()
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700),
+        guard let visible = NSScreen.main?.visibleFrame else { return }
+        let ratio = CGFloat(shot.image.width) / CGFloat(shot.image.height)
+        let imageWidth = min(960, visible.width - 96, max(240, visible.height - 210) * ratio)
+        let size = CGSize(width: max(540, imageWidth + 48), height: max(360, imageWidth / ratio + 94))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.title = "Annotate  ·  \(shot.dimensions)"
-        window.contentView = NSHostingView(rootView: Editor(shot: shot, controller: self) { [weak window] in
-            window?.close()
-        })
+        let session = MarkupSession(shot: shot, controller: self, window: window)
+        window.contentView = NSHostingView(rootView: Editor(session: session))
         window.center()
         window.cascadeTopLeft(from: NSPoint(x: window.frame.minX + CGFloat(editors.count % 6) * 22, y: window.frame.maxY - CGFloat(editors.count % 6) * 22))
         editors[window] = shot.id
         window.delegate = self
-        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
     }
 }

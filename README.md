@@ -3,8 +3,8 @@
 A native macOS menu bar app for capturing screenshots, marking them up, and copying text from the screen. Built with SwiftUI, AppKit, and Vision. No account, telemetry, or third-party dependencies.
 
 <p>
-  <img src="Docs/menu.png" width="270" alt="The capture menu with a delay picker and recent screenshots">
-  <img src="Docs/editor.png" width="600" alt="The annotation editor with a red arrow pointing at text">
+  <img src="Docs/menu.png" width="255" alt="Capture menu showing a three-second delay and recent images">
+  <img src="Docs/editor.png" width="595" alt="Editor with a red arrow pointing at a sunset and a floating annotation palette">
 </p>
 
 ## Get started
@@ -18,7 +18,7 @@ cd snapquill
 open dist/Snapquill.app
 ```
 
-Look for the viewfinder icon in the menu bar. Click the folder to annotate an existing image, or pick a capture mode. The first screenshot requires screen recording access. If prompted, enable Snapquill under **System Settings → Privacy & Security → Screen & System Audio Recording**, then quit and reopen the app.
+Look for the viewfinder icon in the menu bar. Choose a capture mode or use **More (…) → Open Image** to annotate an existing image. The first screenshot requires screen recording access. If prompted, enable Snapquill under **System Settings → Privacy & Security → Screen & System Audio Recording**, then quit and reopen the app.
 
 The build script creates an ad hoc signed app for local use. If you move the app, do it before granting permission. macOS may ask again after a rebuild.
 
@@ -31,14 +31,16 @@ The build script creates an ad hoc signed app for local use. If you move the app
 | ⌥ ⇧ ⌘ 3 | Capture the main display |
 | ⌥ ⇧ ⌘ 6 | Select an area and copy recognized text |
 
-Use the delay picker to wait 3, 5, or 10 seconds before capture begins. Press Escape to cancel an interactive selection. If another app owns a shortcut, use the menu instead.
+With the menu open, use the arrow keys to select a mode and Return to start. Click the timer to set a 3, 5, or 10 second delay. Click the menu bar countdown to cancel it. Press Escape to cancel an interactive selection. If another app owns a shortcut, use the menu instead.
 
 ## Work with a screenshot
 
+<img src="Docs/preview.png" width="316" alt="Floating screenshot preview with pin, annotate, save, and copy controls">
+
 - **Preview** — Click the image to annotate it, drag it to another app, or use the buttons to pin, save, or copy. A pinned image floats above other windows. Hover over it to reveal the close button.
-- **Annotate** — Draw arrows, boxes, or freehand strokes. Drag the solid rectangle over sensitive content to cover it with black. For text, type a label and click to place it. Drag with the crop tool to trim the image.
+- **Annotate** — Draw arrows, boxes, or freehand strokes. Drag the solid rectangle over sensitive content to cover it with black. Select the color circle to change the ink or stroke width. For text, choose **Aa**, click the image, type, and press Return. Escape cancels the label. Drag with the crop tool to keep the highlighted area.
 - **Export** — Use ⌘Z to undo and ⇧⌘Z to redo. Press ⌘S to save a PNG or ⌘Return to copy and close. Closing the editor discards unsaved edits.
-- **Recent** — Click a thumbnail to edit the original, or right-click for more actions. The gear button controls clipboard copying, automatic Desktop saves, and capture history.
+- **Recent** — Click a thumbnail to edit the original, drag it to another app, or right-click for more actions. Choose **More (…) → Settings** to control clipboard copying, automatic Desktop saves, and capture history.
 
 ## Privacy
 
