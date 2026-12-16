@@ -37,13 +37,17 @@ If the switch is on but capture still fails after switching builds, quit Snapqui
 | ⌥ ⇧ ⌘ 3 | Capture the main display |
 | ⌥ ⇧ ⌘ 6 | Select an area and copy recognized text |
 
-With the menu open, use the arrow keys to select a mode and Return to start. Click the timer to set a 3, 5, or 10 second delay. Click the menu bar countdown to cancel it. Press Escape to cancel an interactive selection. Open the gear or press **⌘,** for Settings.
+Type to filter actions in the menu. Use ↑ and ↓ to select, Return to run, and Escape to clear your search or close the menu. Click the timer to set a 3, 5, or 10 second delay. Click the menu bar countdown to cancel it. Press Escape to cancel an interactive selection. Click **Settings** in the footer or press **⌘,**.
 
+## Settings
+
+- **General** lets you follow the system appearance or choose Light or Dark, launch at login, and check screen recording access.
 - **Capture** controls the timer, pointer, window shadows, clipboard, and automatic PNG saves to a folder of your choice.
-- **Preview** lets you choose between a floating preview, the editor, or neither. Set the preview corner and dismissal time here, and manage in-memory history.
+- **Preview & History** lets you choose between a floating preview, the editor, or neither. Set the preview corner and dismissal time here, and manage in-memory history.
 - **Shortcuts** lets you assign a global shortcut to each capture mode. Click a shortcut, then press a key combination with ⌘, ⌥, or ⌃, or a function key. Escape cancels. Delete clears the assignment. If another app owns a shortcut, try a different combination.
+- **Updates** compares the running version with the latest stable release on GitHub. Click **Check for Updates** or enable daily checks. When an update is available, choose **Download DMG** for your Mac, quit Snapquill, and drag the new app into Applications.
 
-<img src="Docs/settings.png" width="420" alt="Snapquill settings showing the four configurable global shortcuts">
+<img src="Docs/settings.png" width="640" alt="General settings with appearance, launch at login, and screen recording permissions">
 
 ## Work with a screenshot
 
@@ -61,6 +65,8 @@ With the menu open, use the arrow keys to select a mode and Return to start. Cli
 ## Privacy
 
 Snapquill uses the macOS screenshot utility and processes text locally with Vision. It removes its temporary capture file after reading it. Text captures go to the clipboard and skip image history. Recent keeps up to eight original images in memory. Clear it from the menu, disable it in settings, or quit the app.
+
+Update checks contact the public GitHub releases API. Automatic checks are off by default. Checks send no captures or clipboard contents and never install software.
 
 Redaction is flattened into exported images. **The original remains unredacted** in Recent, any pinned preview, and any automatic save or clipboard copy made before editing. Turn off automatic saves and copies before capturing sensitive information.
 

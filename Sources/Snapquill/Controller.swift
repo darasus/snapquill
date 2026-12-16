@@ -15,7 +15,20 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     }
 
     @Published var history = History<Shot>()
-    @Published var selection: CaptureMode?
+    let updates = Updates()
+    @Published var preferencesPage = PreferencesPage.general
+    @Published var appearance = AppAppearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
+        didSet {
+            UserDefaults.standard.set(appearance.rawValue, forKey: "appearance")
+            applyAppearance()
+        }
+    }
+    @Published var menuSession = UUID()
+    @Published var selection: Command? = .capture(.area)
+    @Published var query = "" {
+        didSet { selection = commands.first }
+    }
+    var commands: [Command] { Command.matching(query) }
     @Published var busy = false
     @Published var delay = UserDefaults.standard.integer(forKey: "delay") {
         didSet { UserDefaults.standard.set(delay, forKey: "delay") }
@@ -64,6 +77,8 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMainMenu()
+        applyAppearance()
+        updates.schedule()
         // Only handle navigation inside our own popover. Leave menu tracking and other windows alone.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.popover.isShown,
@@ -81,7 +96,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         button.action = #selector(toggle)
         popover.behavior = .transient
         popover.animates = false
-        popover.contentViewController = NSHostingController(rootView: Dashboard(controller: self))
+        popover.contentViewController = NSHostingController(rootView: Dashboard(controller: self, shortcuts: shortcuts, updates: updates))
     }
 
     private func installMainMenu() {
@@ -89,6 +104,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         let application = NSMenuItem()
         let applicationMenu = NSMenu()
         applicationMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        applicationMenu.addItem(withTitle: "Check for Updates…", action: #selector(checkUpdates), keyEquivalent: "").target = self
         applicationMenu.addItem(.separator())
         applicationMenu.addItem(withTitle: "Quit Snapquill", action: #selector(NSApp.terminate(_:)), keyEquivalent: "q")
         application.submenu = applicationMenu
@@ -117,41 +133,65 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         NSApp.mainMenu = bar
     }
 
+    private func applyAppearance() {
+        NSApp.appearance = appearance.native
+        popover.appearance = appearance.native
+    }
+
     private func navigate(_ key: UInt16) -> Bool {
-        if Int(key) == kVK_Escape { popover.performClose(nil); return true }
-        guard !busy else { return false }
-        let modes = CaptureMode.allCases
         switch Int(key) {
-        case kVK_DownArrow, kVK_UpArrow, kVK_LeftArrow, kVK_RightArrow:
-            if let selection, let index = modes.firstIndex(of: selection) {
-                let vertical = Int(key) == kVK_DownArrow || Int(key) == kVK_UpArrow
-                self.selection = modes[index ^ (vertical ? 2 : 1)]
-            } else {
-                selection = Int(key) == kVK_UpArrow || Int(key) == kVK_LeftArrow ? modes.last : modes.first
-            }
+        case kVK_Escape:
+            if query.isEmpty { popover.performClose(nil) } else { query = "" }
+        case kVK_DownArrow, kVK_UpArrow:
+            let items = commands
+            guard !items.isEmpty else { return true }
+            let index = selection.flatMap { items.firstIndex(of: $0) } ?? 0
+            let offset = Int(key) == kVK_DownArrow ? 1 : -1
+            selection = items[(index + offset + items.count) % items.count]
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            guard let selection else { return false }
-            capture(selection)
+            if let selection { perform(selection) }
         default: return false
         }
         return true
     }
 
+    func perform(_ command: Command) {
+        switch command {
+        case .capture(let mode): capture(mode)
+        case .settings: openSettings()
+        case .updates: checkUpdates()
+        case .open: openImage()
+        case .quit: NSApp.terminate(nil)
+        }
+    }
+
+    @objc func checkUpdates() {
+        preferencesPage = .updates
+        openSettings()
+        updates.check()
+    }
+
     @objc func openSettings() {
         popover.performClose(nil)
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(
-                rootView: Preferences(controller: self, shortcuts: shortcuts)))
-            window.styleMask = [.titled, .closable, .miniaturizable]
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 744, height: 504),
+                                  styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
             window.title = "Snapquill Settings"
+            window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
+            window.isMovableByWindowBackground = true
             window.isReleasedWhenClosed = false
+            let content = NSHostingView(rootView: Preferences(controller: self, shortcuts: shortcuts, updates: updates))
+            content.sizingOptions = []
+            window.contentView = content
             window.delegate = self
             window.center()
             settingsWindow = window
         }
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
+        settingsWindow?.makeFirstResponder(nil)
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -165,10 +205,9 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         }
         if popover.isShown { popover.performClose(nil); return }
         guard let button = statusItem.button else { return }
-        objectWillChange.send()
-        selection = nil
+        query = ""
+        menuSession = UUID()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeFirstResponder(nil)
     }
 
     func capture(_ mode: CaptureMode) {
