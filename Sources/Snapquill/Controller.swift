@@ -207,9 +207,12 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
             return
         }
         if popover.isShown { popover.performClose(nil); return }
-        guard let button = statusItem.button else { return }
+        guard let button = statusItem.button, let content = popover.contentViewController else { return }
         query = ""
         menuSession = UUID()
+        // Lay out the unfiltered menu before AppKit uses its height to anchor the popover.
+        content.view.layoutSubtreeIfNeeded()
+        popover.contentSize = content.view.fittingSize
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
 
