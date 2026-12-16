@@ -37,7 +37,7 @@ else
     plutil -insert CFBundleDisplayName -string "Snapquill Dev" "$plist"
 fi
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
-swift Scripts/icon.swift .build/AppIcon.iconset
+swift Scripts/icon.swift .build/AppIcon.iconset "$app/Contents/Resources/MenuBar.pdf"
 iconutil -c icns .build/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
