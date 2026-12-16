@@ -16,9 +16,29 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
 
     @Published var history = History<Shot>()
     @Published var selection: CaptureMode?
-    @Published var showingSettings = false
     @Published var busy = false
-    @Published var delay = 0
+    @Published var delay = UserDefaults.standard.integer(forKey: "delay") {
+        didSet { UserDefaults.standard.set(delay, forKey: "delay") }
+    }
+    @Published var corner = Corner(rawValue: UserDefaults.standard.string(forKey: "corner") ?? "") ?? .bottomRight {
+        didSet { UserDefaults.standard.set(corner.rawValue, forKey: "corner") }
+    }
+    @Published var pointer = UserDefaults.standard.bool(forKey: "pointer") {
+        didSet { UserDefaults.standard.set(pointer, forKey: "pointer") }
+    }
+    @Published var shadows = UserDefaults.standard.bool(forKey: "shadows") {
+        didSet { UserDefaults.standard.set(shadows, forKey: "shadows") }
+    }
+    @Published var timeout = UserDefaults.standard.integer(forKey: "timeout") {
+        didSet { UserDefaults.standard.set(timeout, forKey: "timeout") }
+    }
+    @Published var afterCapture = UserDefaults.standard.string(forKey: "afterCapture") ?? "preview" {
+        didSet { UserDefaults.standard.set(afterCapture, forKey: "afterCapture") }
+    }
+    @Published var folder = UserDefaults.standard.url(forKey: "folder") ?? URL.desktopDirectory {
+        didSet { UserDefaults.standard.set(folder, forKey: "folder") }
+    }
+    private var settingsWindow: NSWindow?
     @Published var message: String?
     @Published var autoCopy = UserDefaults.standard.bool(forKey: "autoCopy") {
         didSet { UserDefaults.standard.set(autoCopy, forKey: "autoCopy") }
@@ -68,6 +88,8 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         let bar = NSMenu()
         let application = NSMenuItem()
         let applicationMenu = NSMenu()
+        applicationMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        applicationMenu.addItem(.separator())
         applicationMenu.addItem(withTitle: "Quit Snapquill", action: #selector(NSApp.terminate(_:)), keyEquivalent: "q")
         application.submenu = applicationMenu
         bar.addItem(application)
@@ -96,14 +118,17 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     }
 
     private func navigate(_ key: UInt16) -> Bool {
-        if Int(key) == kVK_Escape { back(); return true }
-        guard !showingSettings, !busy else { return false }
+        if Int(key) == kVK_Escape { popover.performClose(nil); return true }
+        guard !busy else { return false }
         let modes = CaptureMode.allCases
         switch Int(key) {
-        case kVK_DownArrow, kVK_UpArrow:
-            let step = Int(key) == kVK_DownArrow ? 1 : -1
-            let index = selection.flatMap { modes.firstIndex(of: $0) } ?? (step == 1 ? -1 : 0)
-            selection = modes[(index + step + modes.count) % modes.count]
+        case kVK_DownArrow, kVK_UpArrow, kVK_LeftArrow, kVK_RightArrow:
+            if let selection, let index = modes.firstIndex(of: selection) {
+                let vertical = Int(key) == kVK_DownArrow || Int(key) == kVK_UpArrow
+                self.selection = modes[index ^ (vertical ? 2 : 1)]
+            } else {
+                selection = Int(key) == kVK_UpArrow || Int(key) == kVK_LeftArrow ? modes.last : modes.first
+            }
         case kVK_Return, kVK_ANSI_KeypadEnter:
             guard let selection else { return false }
             capture(selection)
@@ -112,9 +137,25 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         return true
     }
 
-    func back() {
-        if showingSettings { showingSettings = false }
-        else { popover.performClose(nil) }
+    @objc func openSettings() {
+        popover.performClose(nil)
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(
+                rootView: Preferences(controller: self, shortcuts: shortcuts)))
+            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.title = "Snapquill Settings"
+            window.titlebarAppearsTransparent = true
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            settingsWindow = window
+        }
+        NSApp.activate()
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if notification.object as? NSWindow === settingsWindow { shortcuts.stop() }
     }
 
     @objc private func toggle() {
@@ -124,7 +165,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         }
         if popover.isShown { popover.performClose(nil); return }
         guard let button = statusItem.button else { return }
-        showingSettings = false
+        objectWillChange.send()
         selection = nil
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeFirstResponder(nil)
@@ -162,7 +203,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
                 guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
                     throw CaptureFailure.permission
                 }
-                guard let image = try await CaptureService.capture(mode) else { return }
+                guard let image = try await CaptureService.capture(mode, pointer: pointer, shadows: shadows) else { return }
                 if mode == .text {
                     statusItem.length = NSStatusItem.variableLength
                     statusItem.button?.title = " Reading text…"
@@ -183,16 +224,27 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
 
     func accept(_ shot: Shot) {
         if remember { history.add(shot) }
-        showPreview(shot)
+        dismiss()
+        var saved = false
         let copied = autoCopy && copy(shot, close: false)
         if autoSave {
             do {
                 guard let data = shot.png else { throw CaptureFailure.export }
-                let folder = try FileManager.default.url(for: .desktopDirectory, in: .userDomainMask,
-                                                         appropriateFor: nil, create: false)
                 _ = try Files.save(data, to: folder, at: shot.date)
-                message = copied ? "Copied and saved" : "Saved to Desktop"
+                saved = true
+                message = copied ? "Copied and saved" : "Image saved"
             } catch { report(error) }
+        }
+        let needsPreview = !copied && !saved && !remember
+        if afterCapture == "editor" { edit(shot) }
+        else if afterCapture == "preview" || needsPreview {
+            showPreview(shot)
+            if timeout > 0 && !needsPreview {
+                dismissal = Task {
+                    try? await Task.sleep(for: .seconds(timeout))
+                    if !Task.isCancelled { dismiss() }
+                }
+            }
         }
     }
 
@@ -212,6 +264,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         popover.performClose(nil)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
+        panel.directoryURL = folder
         panel.nameFieldStringValue = Files.name(at: shot.date)
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return false }
@@ -245,7 +298,6 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     }
 
     private func showPreview(_ shot: Shot) {
-        dismiss()
         let card = PreviewCard(shot: shot, controller: self)
         preview = floating(card, size: card.size)
     }
@@ -266,8 +318,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     private func floating<Content: View>(_ rootView: Content, size: NSSize) -> NSPanel {
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main!
         let frame = screen.visibleFrame
-        let rect = NSRect(x: frame.maxX - size.width - 22, y: frame.minY + 22,
-                          width: size.width, height: size.height)
+        let rect = NSRect(origin: corner.origin(in: frame, size: size), size: size)
         let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -301,15 +352,19 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     @objc func openImage() {
         popover.performClose(nil)
         NSApp.activate()
+        if let image = chooseImage() { edit(Shot(image: image)) }
+    }
+
+    func chooseImage() -> CGImage? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.png, .jpeg, .tiff, .heic]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-              ] as CFDictionary) else { report(CocoaError(.fileReadCorruptFile)); return }
-        edit(Shot(image: image))
+              ] as CFDictionary) else { report(CocoaError(.fileReadCorruptFile)); return nil }
+        return image
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -328,12 +383,13 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         guard let visible = NSScreen.main?.visibleFrame else { return }
         let ratio = CGFloat(shot.image.width) / CGFloat(shot.image.height)
         let imageWidth = min(960, visible.width - 96, max(240, visible.height - 210) * ratio)
-        let size = CGSize(width: max(540, imageWidth + 48), height: max(360, imageWidth / ratio + 94))
+        let size = CGSize(width: min(visible.width - 48, max(890, imageWidth + 48)), height: max(400, imageWidth / ratio + 90))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let session = MarkupSession(shot: shot, controller: self, window: window)
+        window.contentMinSize = CGSize(width: 520, height: 330)
         window.contentView = NSHostingView(rootView: Editor(session: session))
         window.center()
         window.cascadeTopLeft(from: NSPoint(x: window.frame.minX + CGFloat(editors.count % 6) * 22, y: window.frame.maxY - CGFloat(editors.count % 6) * 22))

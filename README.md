@@ -4,7 +4,7 @@ A native macOS menu bar app for capturing screenshots, marking them up, and copy
 
 <p>
   <img src="Docs/menu.png" width="255" alt="Capture menu showing a three-second delay and recent images">
-  <img src="Docs/editor.png" width="595" alt="Editor with a red arrow pointing at a sunset and a floating annotation palette">
+  <img src="Docs/editor.png" width="595" alt="Editor with a red arrow pointing at a sunset and grouped annotation tools">
 </p>
 
 ## Get started
@@ -30,23 +30,33 @@ If the switch is on but capture still fails after switching builds, quit Snapqui
 
 ## Capture
 
-| Shortcut | Action |
+| Default shortcut | Action |
 | --- | --- |
 | ⌥ ⇧ ⌘ 4 | Drag to capture an area |
 | ⌥ ⇧ ⌘ 5 | Click a window to capture it without its shadow |
 | ⌥ ⇧ ⌘ 3 | Capture the main display |
 | ⌥ ⇧ ⌘ 6 | Select an area and copy recognized text |
 
-With the menu open, use the arrow keys to select a mode and Return to start. Click the timer to set a 3, 5, or 10 second delay. Click the menu bar countdown to cancel it. Press Escape to cancel an interactive selection. If another app owns a shortcut, use the menu instead.
+With the menu open, use the arrow keys to select a mode and Return to start. Click the timer to set a 3, 5, or 10 second delay. Click the menu bar countdown to cancel it. Press Escape to cancel an interactive selection. Open the gear or press **⌘,** for Settings.
+
+- **Capture** controls the timer, pointer, window shadows, clipboard, and automatic PNG saves to a folder of your choice.
+- **Preview** lets you choose between a floating preview, the editor, or neither. Set the preview corner and dismissal time here, and manage in-memory history.
+- **Shortcuts** lets you assign a global shortcut to each capture mode. Click a shortcut, then press a key combination with ⌘, ⌥, or ⌃, or a function key. Escape cancels. Delete clears the assignment. If another app owns a shortcut, try a different combination.
+
+<img src="Docs/settings.png" width="420" alt="Snapquill settings showing the four configurable global shortcuts">
 
 ## Work with a screenshot
 
 <img src="Docs/preview.png" width="316" alt="Floating screenshot preview with pin, annotate, save, and copy controls">
 
 - **Preview** — Click the image to annotate it, drag it to another app, or use the buttons to pin, save, or copy. A pinned image floats above other windows. Hover over it to reveal the close button.
-- **Annotate** — Draw arrows, boxes, or freehand strokes. Drag the solid rectangle over sensitive content to cover it with black. Select the color circle to change the ink or stroke width. For text, choose **Aa**, click the image, type, and press Return. Escape cancels the label. Drag with the crop tool to keep the highlighted area.
+- **Compose** — Crop with **C**, use the photo-plus button to insert another image, or open Background to choose a gradient or solid color, padding, corner radius, and shadow.
+- **Annotate** — Use **R** for rectangle, **F** for filled rectangle, **E** for ellipse, **L** for line, **A** for arrow, **P** for pen, and **H** for highlighter. Hold Shift to draw a square, circle, or horizontal or vertical stroke. Use the controls on the right for color, size, dashed lines, and arrowheads.
+- **Explain** — Click with **N** to place numbered steps. Drag with **S** to spotlight a region. Use **T** to add text, Return to commit it, and Escape to cancel.
+- **Hide details** — Choose the checkerboard and open the effect menu for Pixelate (**M**), Blur (**B**), or opaque Redact (**X**). Use Redact for sensitive information.
+- **Adjust** — Choose Select (**V**) to move an annotation, drag its handles, change its style, or delete it. Double-click a text label to edit it. Inserted images keep their proportions unless you hold Shift.
 - **Export** — Use ⌘Z to undo and ⇧⌘Z to redo. Press ⌘S to save a PNG or ⌘Return to copy and close. Closing the editor discards unsaved edits.
-- **Recent** — Click a thumbnail to edit the original, drag it to another app, or right-click for more actions. Choose **More (…) → Settings** to control clipboard copying, automatic Desktop saves, and capture history.
+- **Recent** — Click a thumbnail to edit the original, drag it to another app, or right-click for more actions.
 
 ## Privacy
 

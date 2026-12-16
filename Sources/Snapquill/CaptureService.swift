@@ -36,7 +36,7 @@ enum CaptureFailure: LocalizedError {
 
 enum CaptureService {
     /// The macOS picker handles Escape, cross-display coordinates and Retina scaling.
-    static func capture(_ mode: CaptureMode) async throws -> CGImage? {
+    static func capture(_ mode: CaptureMode, pointer: Bool, shadows: Bool) async throws -> CGImage? {
         try await Task.detached {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
@@ -45,7 +45,7 @@ enum CaptureService {
             let file = directory.appendingPathComponent("capture.png")
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            process.arguments = mode.arguments + [file.path]
+            process.arguments = mode.arguments(pointer: pointer, shadows: shadows) + [file.path]
             try process.run()
             process.waitUntilExit()
             guard FileManager.default.fileExists(atPath: file.path) else {

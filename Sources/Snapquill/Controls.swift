@@ -1,6 +1,10 @@
 import SwiftUI
 
 extension View {
+    func inspectorSurface() -> some View {
+        background(Color(nsColor: .windowBackgroundColor).opacity(0.82))
+    }
+
     @ViewBuilder
     func floatingSurface<S: InsettableShape>(_ shape: S) -> some View {
         #if compiler(>=6.2)

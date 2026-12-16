@@ -8,11 +8,15 @@ public enum CaptureMode: String, CaseIterable {
     case text = "Copy Text"
 
     public var arguments: [String] {
+        arguments(pointer: false, shadows: false)
+    }
+
+    public func arguments(pointer: Bool, shadows: Bool) -> [String] {
         let options = ["-x", "-t", "png"]
         switch self {
         case .area, .text: return options + ["-i", "-s"]
-        case .window: return options + ["-i", "-w", "-o"]
-        case .screen: return options + ["-m"]
+        case .window: return options + ["-i", "-w"] + (shadows ? [] : ["-o"])
+        case .screen: return options + ["-m"] + (pointer ? ["-C"] : [])
         }
     }
 }

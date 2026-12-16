@@ -1,14 +1,26 @@
 import AppKit
 
-public struct Mark {
+public struct Mark: Identifiable {
     public enum Tool: String, CaseIterable {
-        case arrow = "Arrow", box = "Rectangle", pen = "Pen", redact = "Redact", text = "Text", crop = "Crop"
+        case select = "Select", box = "Rectangle", fill = "Filled Rectangle", ellipse = "Ellipse"
+        case line = "Line", arrow = "Arrow", text = "Text", pixelate = "Pixelate", blur = "Blur"
+        case redact = "Redact", spotlight = "Spotlight", counter = "Counter", pen = "Pen"
+        case highlight = "Highlighter", crop = "Crop", image = "Image"
     }
-    public let tool: Tool
+
+    public enum Head: String, CaseIterable {
+        case solid = "Solid", open = "Open", double = "Double", curved = "Curved"
+    }
+
+    public let id = UUID()
+    public var tool: Tool
     public var points: [CGPoint]
-    public let color: NSColor
-    public let width: CGFloat
+    public var color: NSColor
+    public var width: CGFloat
     public var text: String
+    public var head: Head = .solid
+    public var dashed = false
+    public var image: CGImage?
 
     public init(_ tool: Tool, points: [CGPoint], color: NSColor, width: CGFloat, text: String = "") {
         self.tool = tool
@@ -18,19 +30,59 @@ public struct Mark {
         self.text = text
     }
 
+    public var font: NSFont { .systemFont(ofSize: width * (tool == .counter ? 4.5 : 6), weight: .bold) }
+
     public var rect: CGRect {
         guard let a = points.first, let b = points.last else { return .zero }
-        return CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y).standardized
+        switch tool {
+        case .text: return CGRect(origin: a, size: (text as NSString).size(withAttributes: [.font: font]))
+        case .counter:
+            let r = max(width * 4.5, (text as NSString).size(withAttributes: [.font: font]).width / 2 + width)
+            return CGRect(x: a.x - r, y: a.y - r, width: r * 2, height: r * 2)
+        case .pen, .highlight:
+            return points.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
+        default: return CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y).standardized
+        }
     }
 
     public var isValid: Bool {
-        guard let a = points.first, let b = points.last else { return false }
+        guard let a = points.first, let b = points.last, width > 0 else { return false }
         switch tool {
-        case .text: return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .arrow: return hypot(a.x - b.x, a.y - b.y) > width
-        case .pen: return points.count > 1
+        case .select: return false
+        case .text, .counter: return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .arrow, .line: return hypot(a.x - b.x, a.y - b.y) > width
+        case .pen, .highlight: return points.count > 1
+        case .image: return image != nil && rect.width >= 2 && rect.height >= 2
         default: return rect.width >= 2 && rect.height >= 2
         }
+    }
+
+    public func hit(_ p: CGPoint, tolerance: CGFloat) -> Bool {
+        if tool == .crop { return false }
+        if [.line, .pen, .highlight, .arrow].contains(tool) {
+            let thickness = max(tolerance * 2, width * (tool == .highlight ? 6 : 2))
+            return path.copy(strokingWithWidth: thickness, lineCap: .round, lineJoin: .round, miterLimit: 10).contains(p)
+        }
+        return rect.insetBy(dx: -tolerance, dy: -tolerance).contains(p)
+    }
+
+    private var path: CGPath {
+        let path = CGMutablePath()
+        guard let a = points.first, let b = points.last else { return path }
+        path.move(to: a)
+        if tool == .arrow && head == .curved {
+            path.addQuadCurve(to: b, control: controlPoint(a, b))
+        } else if tool == .pen && points.count > 2 {
+            for (p, q) in zip(points.dropFirst(), points.dropFirst(2)) {
+                path.addQuadCurve(to: CGPoint(x: (p.x + q.x)/2, y: (p.y + q.y)/2), control: p)
+            }
+            path.addLine(to: b)
+        } else { path.addLines(between: points) }
+        return path
+    }
+
+    private func controlPoint(_ a: CGPoint, _ b: CGPoint) -> CGPoint {
+        CGPoint(x: (a.x + b.x)/2 + (b.y - a.y)/4, y: (a.y + b.y)/2 - (b.x - a.x)/4)
     }
 
     /// Coordinates are source pixels, with the origin at top left.
@@ -43,90 +95,72 @@ public struct Mark {
         context.setLineWidth(width)
         context.setStrokeColor(color.cgColor)
         context.setFillColor(color.cgColor)
+        if dashed { context.setLineDash(phase: 0, lengths: [width * 2.5, width * 2]) }
         switch tool {
-        case .box:
-            context.stroke(rect)
-        case .pen:
-            context.addLines(between: points)
-            context.strokePath()
-        case .arrow:
-            let angle = atan2(b.y - a.y, b.x - a.x)
-            let length = min(width * 5, hypot(b.x - a.x, b.y - a.y) * 0.6)
-            func back(_ offset: CGFloat, _ scale: CGFloat = 1) -> CGPoint {
-                CGPoint(x: b.x - length * scale * cos(angle + offset),
-                        y: b.y - length * scale * sin(angle + offset))
+        case .box: context.stroke(rect)
+        case .ellipse: context.strokeEllipse(in: rect)
+        case .fill: context.fill(rect)
+        case .highlight, .line, .pen, .arrow:
+            if tool == .highlight {
+                context.setLineWidth(width * 6)
+                context.setLineCap(.square)
+                context.setAlpha(0.42)
             }
-            context.addLines(between: [a, back(0, 0.7)])
+            context.addPath(path)
             context.strokePath()
-            context.addLines(between: [b, back(0.42), back(0, 0.7), back(-0.42)])
-            context.closePath()
-            context.fillPath()
+            if tool == .arrow {
+                context.setLineDash(phase: 0, lengths: [])
+                arrowhead(in: context, at: b, from: head == .curved ? controlPoint(a, b) : a)
+                if head == .double { arrowhead(in: context, at: a, from: b) }
+            }
         case .redact:
             context.setFillColor(NSColor.black.cgColor)
             context.fill(rect.integral)
-        case .text:
+        case .text, .counter:
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-            (text as NSString).draw(at: a, withAttributes: [
-                .foregroundColor: color, .font: NSFont.systemFont(ofSize: width * 6, weight: .bold),
-            ])
+            var origin = a
+            var foreground = color
+            if tool == .counter {
+                context.fillEllipse(in: rect)
+                let size = (text as NSString).size(withAttributes: [.font: font])
+                origin = CGPoint(x: a.x - size.width / 2, y: a.y - size.height / 2)
+                let rgb = color.usingColorSpace(.sRGB) ?? .black
+                let luma = rgb.redComponent * 0.21 + rgb.greenComponent * 0.72 + rgb.blueComponent * 0.07
+                foreground = luma > 0.62 ? .black : .white
+            }
+            (text as NSString).draw(at: origin, withAttributes: [.foregroundColor: foreground, .font: font])
             NSGraphicsContext.restoreGraphicsState()
-        case .crop:
-            context.setStrokeColor(NSColor.white.cgColor)
-            context.setLineWidth(width / 2)
-            context.setLineDash(phase: 0, lengths: [width * 2, width])
-            context.stroke(rect)
+        case .pixelate, .blur, .image:
+            if let image { context.drawTopDown(image, in: tool == .image ? rect : rect.integral) }
+            else { context.setFillColor(NSColor.black.cgColor); context.fill(rect.integral) }
+        case .spotlight:
+            context.addRect(context.boundingBoxOfClipPath)
+            context.addRect(rect)
+            context.setFillColor(NSColor.black.withAlphaComponent(0.58).cgColor)
+            context.fillPath(using: .evenOdd)
+        case .crop, .select: break
         }
+    }
+
+    private func arrowhead(in context: CGContext, at b: CGPoint, from a: CGPoint) {
+        let angle = atan2(b.y - a.y, b.x - a.x)
+        let length = min(width * 5, hypot(b.x - a.x, b.y - a.y) * (head == .double ? 0.42 : 0.65))
+        func back(_ offset: CGFloat) -> CGPoint {
+            CGPoint(x: b.x - length * cos(angle + offset), y: b.y - length * sin(angle + offset))
+        }
+        context.addLines(between: [back(0.45), b, back(-0.45)])
+        if head == .open { context.strokePath() }
+        else { context.closePath(); context.drawPath(using: .fillStroke) }
     }
 }
 
-public struct MarkupDocument {
-    public let source: CGImage
-    public private(set) var marks: [Mark] = []
-    public private(set) var redoStack: [Mark] = []
-    public init(_ image: CGImage) { source = image }
-
-    public var bounds: CGRect {
-        marks.filter { $0.tool == .crop }.reduce(
-            CGRect(x: 0, y: 0, width: source.width, height: source.height)
-        ) { $0.intersection($1.rect.integral) }
-    }
-
-    public mutating func add(_ mark: Mark) {
-        guard mark.isValid else { return }
-        if mark.tool == .crop && bounds.intersection(mark.rect.integral).isEmpty { return }
-        marks.append(mark)
-        redoStack.removeAll()
-    }
-    public mutating func undo() {
-        if let mark = marks.popLast() { redoStack.append(mark) }
-    }
-    public mutating func redo() {
-        if let mark = redoStack.popLast() { marks.append(mark) }
-    }
-
-    public func draw(in context: CGContext) {
-        context.saveGState()
-        defer { context.restoreGState() }
-        context.clip(to: bounds)
-        context.saveGState()
-        context.translateBy(x: 0, y: CGFloat(source.height))
-        context.scaleBy(x: 1, y: -1)
-        context.draw(source, in: CGRect(x: 0, y: 0, width: source.width, height: source.height))
-        context.restoreGState()
-        for mark in marks where mark.tool != .crop { mark.draw(in: context) }
-    }
-
-    public func render() -> CGImage? {
-        let region = bounds
-        guard let context = CGContext(
-            data: nil, width: Int(region.width), height: Int(region.height),
-            bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
-        context.translateBy(x: -region.minX, y: region.maxY)
-        context.scaleBy(x: 1, y: -1)
-        draw(in: context)
-        return context.makeImage()
+extension CGContext {
+    func drawTopDown(_ image: CGImage, in rect: CGRect) {
+        saveGState()
+        translateBy(x: rect.minX, y: rect.maxY)
+        scaleBy(x: 1, y: -1)
+        draw(image, in: CGRect(origin: .zero, size: rect.size))
+        restoreGState()
     }
 }

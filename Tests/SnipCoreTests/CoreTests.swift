@@ -120,3 +120,111 @@ final class CoreTests: XCTestCase {
         }
     }
 }
+
+extension CoreTests {
+    func testModeSpecificOptions() {
+        for mode in CaptureMode.allCases {
+            let args = mode.arguments(pointer: true, shadows: true)
+            XCTAssertEqual(args.contains("-C"), mode == .screen)
+            XCTAssertFalse(args.contains("-o"))
+            XCTAssertEqual(mode.arguments.contains("-o"), mode == .window)
+        }
+    }
+
+    func testEditMoveDeleteAndHitTesting() throws {
+        var doc = try sample()
+        var line = mark(.line, from: 4, 25, to: 80, 25)
+        XCTAssertTrue(line.hit(CGPoint(x: 24, y: 25), tolerance: 2))
+        XCTAssertFalse(line.hit(CGPoint(x: 24, y: 34), tolerance: 2))
+        doc.add(line)
+        line.points[1].y += 36
+        line.dashed = true
+        doc.replace(line)
+        XCTAssertEqual(doc.marks.count, 1)
+        doc.remove(line.id)
+        XCTAssertTrue(doc.marks.isEmpty)
+        doc.undo()
+        XCTAssertTrue(try XCTUnwrap(doc.marks.first).dashed)
+        doc.undo()
+        XCTAssertEqual(doc.marks.first?.points.last?.y, 25)
+        doc.redo()
+        XCTAssertEqual(doc.marks.first?.points.last?.y, 61)
+    }
+
+    func testCroppedBackdropMatchesOutputAndUndo() throws {
+        var doc = try sample()
+        var backdrop = Backdrop()
+        backdrop.colors = [.red, .red]
+        backdrop.padding = 8
+        backdrop.radius = 6
+        backdrop.shadow = false
+        doc.setBackdrop(backdrop)
+        XCTAssertTrue(doc.canUndo)
+        doc.add(mark(.crop, from: 10, 5, to: 60, 65))
+        let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(doc.render()))
+        XCTAssertEqual(rep.pixelsWide, 66)
+        XCTAssertEqual(rep.pixelsHigh, 76)
+        XCTAssertGreaterThan(try XCTUnwrap(rep.colorAt(x: 8, y: 8)).redComponent, 0.9)
+        XCTAssertGreaterThan(try XCTUnwrap(rep.colorAt(x: 32, y: 12)).blueComponent, 0.9)
+        XCTAssertLessThan(try XCTUnwrap(rep.colorAt(x: 32, y: 12)).redComponent, 0.1)
+        doc.undo()
+        doc.undo()
+        XCTAssertFalse(doc.canUndo)
+        XCTAssertEqual(doc.frame, doc.bounds)
+        doc.redo()
+        XCTAssertEqual(doc.frame.width, 116)
+    }
+
+    func testEffectsIncludeEarlierLayersAndRefreshWhenTheyChange() throws {
+        for tool in [Mark.Tool.blur, .pixelate] {
+            var doc = try sample()
+            var fill = mark(.fill, from: 10, 24, to: 90, 72)
+            doc.add(fill)
+            doc.add(mark(tool, from: 20, 32, to: 70, 60))
+            XCTAssertNotNil(doc.marks.last?.image)
+            func pixel() throws -> NSColor {
+                try XCTUnwrap(NSBitmapImageRep(cgImage: XCTUnwrap(doc.render())).colorAt(x: 30, y: 50))
+            }
+            XCTAssertLessThan(try pixel().greenComponent, 0.1)
+            fill.color = .green
+            doc.replace(fill)
+            XCTAssertGreaterThan(try pixel().greenComponent, 0.9)
+            XCTAssertLessThan(try pixel().redComponent, 0.1)
+            doc.undo()
+            XCTAssertLessThan(try pixel().greenComponent, 0.1)
+        }
+    }
+
+    func testSpotlightHighlightAndImage() throws {
+        var doc = try sample()
+        doc.add(mark(.spotlight, from: 20, 21, to: 80, 70))
+        doc.add(mark(.highlight, from: 25, 30, to: 75, 30))
+        var overlay = mark(.image, from: 30, 40, to: 70, 65)
+        overlay.image = doc.source
+        doc.add(overlay)
+        let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(doc.render()))
+        XCTAssertLessThan(try XCTUnwrap(rep.colorAt(x: 8, y: 70)).redComponent, 0.5)
+        let highlight = try XCTUnwrap(rep.colorAt(x: 50, y: 30))
+        XCTAssertGreaterThan(highlight.redComponent, 0.95)
+        XCTAssertEqual(highlight.greenComponent, 0.58, accuracy: 0.05)
+        XCTAssertLessThan(try XCTUnwrap(rep.colorAt(x: 50, y: 42)).redComponent, 0.1)
+        XCTAssertGreaterThan(try XCTUnwrap(rep.colorAt(x: 50, y: 60)).redComponent, 0.9)
+    }
+}
+
+extension CoreTests {
+    func testSliderDragIsOneUndoStep() throws {
+        var doc = try sample()
+        var arrow = mark(.arrow, from: 6, 8, to: 70, 55)
+        doc.add(arrow)
+        let group = UUID()
+        for size in 4...12 {
+            arrow.width = CGFloat(size)
+            doc.replace(arrow, group: group)
+        }
+        doc.undo()
+        XCTAssertEqual(doc.marks.first?.width, 3)
+        doc.redo()
+        XCTAssertEqual(doc.marks.first?.width, 12)
+    }
+}
