@@ -28,6 +28,13 @@ if [[ $# -gt 0 ]]; then
     for key in CFBundleShortVersionString CFBundleVersion; do
         plutil -replace "$key" -string "$version" "$app/Contents/Info.plist"
     done
+else
+    # macOS associates a screen recording grant with both the bundle ID and
+    # signing requirement. An ad hoc build cannot share the release's grant.
+    plist="$app/Contents/Info.plist"
+    plutil -replace CFBundleIdentifier -string org.snapquill.Snapquill.dev "$plist"
+    plutil -replace CFBundleName -string "Snapquill Dev" "$plist"
+    plutil -insert CFBundleDisplayName -string "Snapquill Dev" "$plist"
 fi
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 swift Scripts/icon.swift .build/AppIcon.iconset

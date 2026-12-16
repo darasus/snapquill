@@ -19,7 +19,13 @@ enum CaptureFailure: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .permission: return "Allow Snapquill to record your screen in System Settings, then reopen the app."
+        case .permission:
+            let app = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Snapquill"
+            return """
+                Enable \(app) in Privacy & Security → Screen & System Audio Recording, then quit and reopen it.
+
+                If it’s already enabled, remove the old entry with − and use + to add the app at \(Bundle.main.bundleURL.path).
+                """
         case .failed: return "The screen capture failed. Check screen recording access and try again."
         case .emptyText: return "No text found. Try selecting a larger area."
         case .export: return "Couldn’t create the PNG image."

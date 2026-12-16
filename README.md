@@ -24,7 +24,9 @@ open dist/Snapquill.app
 
 Look for the viewfinder icon in the menu bar. Choose a capture mode or use **More (…) → Open Image** to annotate an existing image. The first screenshot requires screen recording access. If prompted, enable Snapquill under **System Settings → Privacy & Security → Screen & System Audio Recording**, then quit and reopen the app.
 
-The build script creates an ad hoc signed app for local use. If you move the app, do it before granting permission. macOS may ask again after a rebuild.
+The local build appears as **Snapquill Dev**. Its bundle ID and screen recording permission are separate from the signed release. macOS may ask again after an ad hoc rebuild.
+
+If the switch is on but capture still fails after switching builds, quit Snapquill. In **Screen & System Audio Recording**, select the stale Snapquill entry, click **−**, then click **+** and select the installed copy in Applications. Reopen that copy and try **Capture Area**.
 
 ## Capture
 
