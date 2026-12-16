@@ -37,8 +37,21 @@ else
     plutil -insert CFBundleDisplayName -string "Snapquill Dev" "$plist"
 fi
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
-swift Scripts/icon.swift .build/AppIcon.iconset "$app/Contents/Resources/MenuBar.pdf"
-iconutil -c icns .build/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
+# Icon Composer produces a layered catalog and a legacy icon for macOS 14–15.
+resources="$app/Contents/Resources"
+icon_plist="$(mktemp .build/AppIcon.XXXXXXXX)"
+trap 'rm -f "$icon_plist"' EXIT
+rm -f "$resources/MenuBar.pdf" "$resources/AppIcon.icns" "$resources/Assets.car"
+xcrun actool "$PWD/Resources/AppIcon.icon" --app-icon AppIcon \
+    --platform macosx --target-device mac --minimum-deployment-target 14.0 \
+    --compile "$PWD/$resources" --output-partial-info-plist "$PWD/$icon_plist" \
+    --output-format human-readable-text --warnings --notices
+/usr/libexec/PlistBuddy -c "Merge $icon_plist" "$app/Contents/Info.plist"
+for file in Assets.car AppIcon.icns; do
+    [[ -s "$resources/$file" ]] || { echo "Missing compiled icon resource $file" >&2; exit 1; }
+done
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
+# Invalidate Finder’s cached icon after rebuilding a bundle in place.
+touch "$app"
 echo "Built $app"

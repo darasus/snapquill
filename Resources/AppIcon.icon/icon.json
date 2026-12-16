@@ -1,0 +1,90 @@
+{
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.80392,0.81176,0.93333,1.00000"
+  },
+  "groups": [
+    {
+      "name": "Wave",
+      "layers": [
+        {
+          "name": "Wave",
+          "image-name": "Wave.svg"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.48
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.26
+      }
+    },
+    {
+      "name": "Hills",
+      "layers": [
+        {
+          "name": "Hills",
+          "image-name": "Hills.svg"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.48
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.22
+      }
+    },
+    {
+      "name": "Sky",
+      "layers": [
+        {
+          "name": "Sun",
+          "image-name": "Sun.svg"
+        },
+        {
+          "name": "Sky",
+          "image-name": "Sky.svg"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.48
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.09
+      }
+    },
+    {
+      "name": "Print",
+      "layers": [
+        {
+          "name": "Print",
+          "image-name": "Print.svg"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.48
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.23
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  },
+  "fill-specializations": [
+    {
+      "appearance": "dark",
+      "value": {
+        "automatic-gradient": "extended-srgb:0.06275,0.05490,0.17647,1.00000"
+      }
+    }
+  ]
+}

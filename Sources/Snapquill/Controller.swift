@@ -90,14 +90,8 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         shortcuts = Shortcuts { [weak self] mode in self?.capture(mode) }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let button = statusItem.button!
-        if let url = Bundle.main.url(forResource: "MenuBar", withExtension: "pdf"),
-           let glyph = NSImage(contentsOf: url) {
-            glyph.isTemplate = true
-            glyph.accessibilityDescription = "Snapquill"
-            button.image = glyph
-        } else {
-            button.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "Snapquill")
-        }
+        button.image = NSImage(systemSymbolName: "photo.on.rectangle.angled", accessibilityDescription: "Snapquill")
+        button.image?.isTemplate = true
         button.toolTip = "Snapquill"
         button.target = self
         button.action = #selector(toggle)

@@ -15,7 +15,7 @@ Download Snapquill from the [latest release](https://github.com/darasus/snapquil
 
 ### Build from source
 
-Build on macOS 14 or later with Xcode 16 or newer and the Xcode command line tools.
+Build with Xcode 26 or newer. Snapquill runs on macOS 14 and later. The build compiles [AppIcon.icon](Resources/AppIcon.icon) with Apple’s asset catalog compiler for Liquid Glass and older macOS versions.
 
 ```sh
 git clone https://github.com/darasus/snapquill.git
@@ -24,7 +24,7 @@ cd snapquill
 open dist/Snapquill.app
 ```
 
-Look for the capture frame with a pointer in the menu bar. Choose a capture mode or use **More (…) → Open Image** to annotate an existing image. The first screenshot requires screen recording access. If prompted, enable Snapquill under **System Settings → Privacy & Security → Screen & System Audio Recording**, then quit and reopen the app.
+Look for the overlapping snapshots in the menu bar. Choose a capture mode or use **More (…) → Open Image** to annotate an existing image. The first screenshot requires screen recording access. If prompted, enable Snapquill under **System Settings → Privacy & Security → Screen & System Audio Recording**, then quit and reopen the app.
 
 The local build appears as **Snapquill Dev**. Its bundle ID and screen recording permission are separate from the signed release. macOS may ask again after an ad hoc rebuild.
 
