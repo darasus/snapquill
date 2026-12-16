@@ -30,9 +30,6 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     }
     var commands: [Command] { Command.matching(query) }
     @Published var busy = false
-    @Published var delay = UserDefaults.standard.integer(forKey: "delay") {
-        didSet { UserDefaults.standard.set(delay, forKey: "delay") }
-    }
     @Published var corner = Corner(rawValue: UserDefaults.standard.string(forKey: "corner") ?? "") ?? .bottomRight {
         didSet { UserDefaults.standard.set(corner.rawValue, forKey: "corner") }
     }
@@ -71,7 +68,8 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     private var preview: NSPanel?
     private var pins: [UUID: NSPanel] = [:]
     private var editors: [NSWindow: UUID] = [:]
-    private var countdown: Task<Void, Never>?
+    private var recording: RecordingSession?
+    private var quitAfterRecording = false
     private var dismissal: Task<Void, Never>?
     private(set) var shortcuts: Shortcuts!
 
@@ -202,10 +200,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     }
 
     @objc private func toggle() {
-        if let countdown {
-            countdown.cancel()
-            return
-        }
+        if let recording { recording.toggle(); return }
         if popover.isShown { popover.performClose(nil); return }
         guard let button = statusItem.button, let content = popover.contentViewController else { return }
         query = ""
@@ -217,34 +212,25 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     }
 
     func capture(_ mode: CaptureMode) {
+        if mode == .record, let recording { recording.toggle(); return }
         guard !busy else { return }
         busy = true
+        let search = popover.isShown ? query : ""
         popover.performClose(nil)
         dismiss()
-        let seconds = delay
-        let captureTask = Task {
+        if mode == .record {
+            beginRecording(search: search)
+            return
+        }
+        Task {
             defer {
                 busy = false
-                countdown = nil
-                statusItem.button?.toolTip = "Snapquill"
                 statusItem.button?.title = ""
                 statusItem.length = NSStatusItem.squareLength
             }
             do {
+                // Let the popover leave the screen before taking a still.
                 try await Task.sleep(for: .milliseconds(200))
-                if seconds > 0 {
-                    statusItem.length = NSStatusItem.variableLength
-                    statusItem.button?.toolTip = "Cancel capture"
-                    for remaining in (1...seconds).reversed() {
-                        statusItem.button?.title = " \(remaining)  ×"
-                        try await Task.sleep(for: .seconds(1))
-                    }
-                    statusItem.button?.title = ""
-                    statusItem.length = NSStatusItem.squareLength
-                    try await Task.sleep(for: .milliseconds(100))
-                }
-                countdown = nil
-                statusItem.button?.toolTip = "Snapquill"
                 guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
                     throw CaptureFailure.permission
                 }
@@ -264,7 +250,34 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
                 return
             } catch { report(error) }
         }
-        if seconds > 0 { countdown = captureTask }
+    }
+
+    private func beginRecording(search: String) {
+        let session = RecordingSession(status: statusItem)
+        recording = session
+        let saved = UserDefaults.standard.string(forKey: "recordingFormat") ?? ""
+        let format: RecordingFormat = search.localizedCaseInsensitiveContains("gif") ? .gif
+            : search.localizedCaseInsensitiveContains("video") || search.localizedCaseInsensitiveContains("mp4") ? .video
+            : RecordingFormat(rawValue: saved) ?? .video
+        Task {
+            defer {
+                recording = nil
+                busy = false
+                if quitAfterRecording { NSApp.reply(toApplicationShouldTerminate: true) }
+            }
+            do {
+                if let url = try await session.run(format: format, folder: folder) {
+                    toast(url.pathExtension == "gif" ? "GIF saved" : "Video saved")
+                }
+            } catch { report(error) }
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let recording else { return .terminateNow }
+        quitAfterRecording = true
+        recording.toggle()
+        return .terminateLater
     }
 
     func accept(_ shot: Shot) {

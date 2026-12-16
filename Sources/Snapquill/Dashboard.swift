@@ -40,6 +40,7 @@ extension CaptureMode {
         case .window: return Color(nsColor: .systemPurple)
         case .screen: return Color(nsColor: .systemTeal)
         case .text: return Color(nsColor: .systemOrange)
+        case .record: return .red
         }
     }
 }
@@ -86,19 +87,6 @@ struct Dashboard: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }.buttonStyle(.plain).accessibilityLabel("Clear search")
             }
-            Menu {
-                Picker("Capture delay", selection: $controller.delay) {
-                    Text("No Delay").tag(0)
-                    ForEach([3, 5, 10], id: \.self) { Text("\($0) Seconds").tag($0) }
-                }.pickerStyle(.inline)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "timer").font(.system(size: 13))
-                    if controller.delay > 0 { Text("\(controller.delay)s").font(.system(size: 11, weight: .medium)) }
-                }.foregroundStyle(controller.delay > 0 ? Color.accentColor : .secondary)
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Capture delay").accessibilityLabel("Capture delay")
         }
         .padding(.horizontal, 15).frame(height: 42)
     }
@@ -113,6 +101,9 @@ struct Dashboard: View {
                     Image(systemName: icon(command)).foregroundStyle(.secondary).frame(width: 17)
                 }
                 Text(command.title).font(.system(size: 13, weight: .medium))
+                if command == .capture(.record) {
+                    Text("Video / GIF").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
                 Spacer(minLength: 4)
                 if case let .capture(mode) = command {
                     if shortcuts.unavailable.contains(mode) {

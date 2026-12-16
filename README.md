@@ -2,10 +2,10 @@
 
 # Snapquill
 
-A native macOS menu bar app for capturing screenshots, marking them up, and copying text from the screen. Built with SwiftUI, AppKit, and Vision. No account, telemetry, or third-party dependencies.
+A native macOS menu bar app for capturing and annotating screenshots, copying text, and recording video or GIFs. Built with SwiftUI, AppKit, ScreenCaptureKit, and Vision. No account, telemetry, or third-party dependencies.
 
 <p>
-  <img src="Docs/menu.png" width="255" alt="Capture menu showing a three-second delay and recent images">
+  <img src="Docs/menu.png" width="255" alt="Capture menu with Record Screen and recent images">
   <img src="Docs/editor.png" width="595" alt="Editor with a red arrow pointing at a sunset and grouped annotation tools">
 </p>
 
@@ -24,7 +24,7 @@ cd snapquill
 open dist/Snapquill.app
 ```
 
-Look for the overlapping snapshots in the menu bar. Choose a capture mode or use **More (…) → Open Image** to annotate an existing image. The first screenshot requires screen recording access. If prompted, enable Snapquill under **System Settings → Privacy & Security → Screen & System Audio Recording**, then quit and reopen the app.
+Look for the overlapping snapshots in the menu bar. Choose a capture mode or use **More (…) → Open Image** to annotate an existing image. Screenshots and recordings require screen recording access. If prompted, enable Snapquill under **System Settings → Privacy & Security → Screen & System Audio Recording**, then quit and reopen the app.
 
 The local build appears as **Snapquill Dev**. Its bundle ID and screen recording permission are separate from the signed release. macOS may ask again after an ad hoc rebuild.
 
@@ -38,13 +38,23 @@ If the switch is on but capture still fails after switching builds, quit Snapqui
 | ⌥ ⇧ ⌘ 5 | Click a window to capture it without its shadow |
 | ⌥ ⇧ ⌘ 3 | Capture the main display |
 | ⌥ ⇧ ⌘ 6 | Select an area and copy recognized text |
+| ⌥ ⇧ ⌘ 7 | Open the recording picker or stop a recording |
 
-Type to filter actions in the menu. Use ↑ and ↓ to select, Return to run, and Escape to clear your search or close the menu. Click the timer to set a 3, 5, or 10 second delay. Click the menu bar countdown to cancel it. Press Escape to cancel an interactive selection. Click **Settings** in the footer or press **⌘,**.
+Type to filter actions in the menu. Use ↑ and ↓ to select, Return to run, and Escape to clear your search or close the menu. Press Escape to cancel an interactive selection. Click **Settings** in the footer or press **⌘,**.
+
+## Record the screen
+
+<img src="Docs/recording.png" width="640" alt="Recording picker with a resizable selection, Video and GIF options, pointer and system audio controls, and Record button">
+
+1. Choose **Record Screen** or press **⌥⇧⌘7**. Use the full display or drag to select an area. Drag inside the selection to move it, or drag a corner to resize it.
+2. Choose **Video** for an H.264 MP4 at up to 30 fps or **GIF** for a silent loop at up to 10 fps and 1280 pixels on the longest side. Snapquill remembers your last format. Searching for “gif” or “video” selects that format.
+3. Choose whether to show the pointer. For video, you can also turn on system audio. Click **Record** or press Return to start.
+4. Click Stop in the floating controls or menu bar, or press **⌥⇧⌘7** again. Choose a filename and location in the Save dialog. Recordings use the folder in Capture settings as the starting location and stay out of Recent.
 
 ## Settings
 
 - **General** lets you follow the system appearance or choose Light or Dark, launch at login, and check screen recording access.
-- **Capture** controls the timer, pointer, window shadows, clipboard, and automatic PNG saves to a folder of your choice.
+- **Capture** controls the screenshot pointer, window shadows, clipboard, and automatic PNG saves to a folder of your choice.
 - **Preview & History** lets you choose between a floating preview, the editor, or neither. Set the preview corner and dismissal time here, and manage in-memory history.
 - **Shortcuts** lets you assign a global shortcut to each capture mode. Click a shortcut, then press a key combination with ⌘, ⌥, or ⌃, or a function key. Escape cancels. Delete clears the assignment. If another app owns a shortcut, try a different combination.
 - **Updates** compares the running version with the latest stable release on GitHub. Click **Check for Updates** or enable daily checks. When an update is available, choose **Download DMG** for your Mac, quit Snapquill, and drag the new app into Applications.
@@ -68,15 +78,15 @@ Type to filter actions in the menu. Use ↑ and ↓ to select, Return to run, an
 
 Snapquill uses the macOS screenshot utility and processes text locally with Vision. It removes its temporary capture file after reading it. Text captures go to the clipboard and skip image history. Recent keeps up to eight original images in memory. Clear it from the menu, disable it in settings, or quit the app.
 
+Recordings use ScreenCaptureKit. System audio is off by default. Snapquill never records the microphone. Video encoding and GIF conversion happen locally. Snapquill removes the temporary recording files after you save or discard the result.
+
 Update checks contact the public GitHub releases API. Automatic checks are off by default. Checks send no captures or clipboard contents and never install software.
 
 Redaction is flattened into exported images. **The original remains unredacted** in Recent, any pinned preview, and any automatic save or clipboard copy made before editing. Turn off automatic saves and copies before capturing sensitive information.
 
 ## Development
 
-Open `Package.swift` in Xcode, or run `swift test` from the repository root. The tests exercise rendering, crop coordinates, undo and redo, history, file collisions, and capture arguments without taking a screenshot. For manual testing, build and run the app bundle to give macOS a consistent app identifier.
-
-This initial version focuses on still images. Video recording, scrolling capture, and hosted sharing are outside its current scope.
+Open `Package.swift` in Xcode, or run `swift test` from the repository root. The tests exercise rendering, crop coordinates, undo and redo, history, file collisions, capture arguments, MP4 encoding, and GIF timing using generated frames without capturing your screen. For manual testing, build and run the app bundle to give macOS a consistent app identifier.
 
 ## Releases
 

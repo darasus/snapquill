@@ -6,6 +6,7 @@ public enum CaptureMode: String, CaseIterable {
     case window = "Capture Window"
     case screen = "Full Screen"
     case text = "Copy Text"
+    case record = "Record Screen"
 
     public var arguments: [String] {
         arguments(pointer: false, shadows: false)
@@ -14,6 +15,7 @@ public enum CaptureMode: String, CaseIterable {
     public func arguments(pointer: Bool, shadows: Bool) -> [String] {
         let options = ["-x", "-t", "png"]
         switch self {
+        case .record: return [] // ScreenCaptureKit handles recording.
         case .area, .text: return options + ["-i", "-s"]
         case .window: return options + ["-i", "-w"] + (shadows ? [] : ["-o"])
         case .screen: return options + ["-m"] + (pointer ? ["-C"] : [])

@@ -9,6 +9,7 @@ extension CaptureMode {
         case .window: return (kVK_ANSI_5, "5")
         case .screen: return (kVK_ANSI_3, "3")
         case .text: return (kVK_ANSI_6, "6")
+        case .record: return (kVK_ANSI_7, "7")
         }
     }
 
@@ -18,6 +19,7 @@ extension CaptureMode {
         case .window: return "macwindow"
         case .screen: return "display"
         case .text: return "text.viewfinder"
+        case .record: return "record.circle"
         }
     }
 }

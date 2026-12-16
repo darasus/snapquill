@@ -28,6 +28,7 @@ public enum Command: Hashable {
             case .settings: aliases = "preferences shortcuts appearance"
             case .open: aliases = "edit annotate"
             case .updates: aliases = "version download"
+            case .capture(.record): aliases = "video gif mp4 recording movie"
             case .capture(.text): aliases = "ocr recognize"
             case .capture(.area): aliases = "region selection"
             case .capture(.screen): aliases = "display fullscreen"

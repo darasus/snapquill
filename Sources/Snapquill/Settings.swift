@@ -164,13 +164,6 @@ struct Preferences: View {
     private var capture: some View {
         VStack(alignment: .leading, spacing: 23) {
             SettingsGroup("Capture options") {
-                SettingRow("Capture delay") {
-                    Picker("Capture delay", selection: $controller.delay) {
-                        Text("No delay").tag(0)
-                        ForEach([3, 5, 10], id: \.self) { Text("\($0) seconds").tag($0) }
-                    }.labelsHidden().frame(width: 120, alignment: .trailing)
-                }
-                Divider()
                 SettingToggle("Include pointer in full screen", isOn: $controller.pointer)
                 Divider()
                 SettingToggle("Include window shadows", isOn: $controller.shadows)
