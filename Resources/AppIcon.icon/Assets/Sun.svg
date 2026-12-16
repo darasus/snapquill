@@ -7,6 +7,6 @@
         <stop offset="100%" stop-color="#fffa9c"/>
       </linearGradient>
     </defs>
-    <circle cx="632" cy="452" r="109" fill="url(#gradient)"/>
+    <circle cx="521" cy="475" r="106" fill="url(#gradient)"/>
   </g>
 </svg>

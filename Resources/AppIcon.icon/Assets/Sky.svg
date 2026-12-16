@@ -4,11 +4,18 @@
     <defs>
       <linearGradient id="gradient" x1="0%" y1="0%" x2="0%" y2="100%">
         <stop offset="0%" stop-color="#5832ed"/>
-        <stop offset="33.333%" stop-color="#ef6ac8"/>
+        <stop offset="33.333%" stop-color="#e654bd"/>
         <stop offset="66.666%" stop-color="#ffbd7b"/>
         <stop offset="100%" stop-color="#ff6a5a"/>
       </linearGradient>
+      <radialGradient id="sunlight" gradientUnits="userSpaceOnUse" cx="521" cy="492" r="282">
+        <stop offset="0%" stop-color="#fffdec"/>
+        <stop offset="32%" stop-color="#ffdc79" stop-opacity="0.97"/>
+        <stop offset="61%" stop-color="#ffac57" stop-opacity="0.7"/>
+        <stop offset="100%" stop-color="#ff8d70" stop-opacity="0"/>
+      </radialGradient>
     </defs>
     <rect x="232" y="250" width="632" height="604" rx="125" fill="url(#gradient)"/>
+    <rect x="232" y="250" width="632" height="604" rx="125" fill="url(#sunlight)"/>
   </g>
 </svg>
