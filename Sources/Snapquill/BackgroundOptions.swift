@@ -42,17 +42,40 @@ struct BackgroundOptions: View {
                 }
             }
             Group {
-                Text("Padding").font(.subheadline.weight(.medium))
-                Picker("Padding", selection: Binding(get: { backdrop.padding }, set: { value in change { $0.padding = value } })) {
-                    ForEach([0, 20, 40, 80, 120], id: \.self) { Text("\($0)").tag(CGFloat($0)) }
-                }.labelsHidden().pickerStyle(.segmented).padding(.top, -8)
-                Text("Corner radius").font(.subheadline.weight(.medium))
-                Picker("Corners", selection: Binding(get: { backdrop.radius }, set: { value in change { $0.radius = value } })) {
-                    ForEach([0, 8, 12, 20, 32], id: \.self) { Text("\($0)").tag(CGFloat($0)) }
-                }.labelsHidden().pickerStyle(.segmented).padding(.top, -8)
-                Toggle("Drop shadow", isOn: Binding(get: { backdrop.shadow }, set: { value in change { $0.shadow = value } }))
-                    .toggleStyle(.switch).controlSize(.small)
-            }.disabled(backdrop.colors.isEmpty)
-        }.padding(18).frame(width: 286).inspectorSurface()
+                sizes("Padding", [0, 20, 40, 80, 120], for: \.padding)
+                sizes("Corner radius", [0, 8, 12, 20, 32], for: \.radius)
+                HStack {
+                    Text("Drop shadow")
+                    Spacer()
+                    Toggle("Drop shadow", isOn: Binding(get: { backdrop.shadow }, set: { value in change { $0.shadow = value } }))
+                        .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                }
+            }.disabled(backdrop.colors.isEmpty).opacity(backdrop.colors.isEmpty ? 0.65 : 1)
+        }.padding(18).frame(width: 285).inspectorSurface()
+    }
+
+    private func sizes(_ label: String, _ values: [Int], for key: WritableKeyPath<Backdrop, CGFloat>) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(label).font(.subheadline.weight(.medium))
+            HStack(spacing: 2) {
+                ForEach(values, id: \.self) { value in
+                    let selected = backdrop[keyPath: key] == CGFloat(value)
+                    Button {
+                        change { $0[keyPath: key] = CGFloat(value) }
+                    } label: {
+                        Text("\(value)").monospacedDigit()
+                            .frame(maxWidth: .infinity, minHeight: 24)
+                            .foregroundStyle(selected ? Color.white : .primary)
+                            .background(selected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(label), \(value) pixels")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(2)
+            .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+        }
     }
 }

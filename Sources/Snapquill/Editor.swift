@@ -55,6 +55,9 @@ struct Editor: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var tool: Mark.Tool { session.activeTool }
+    private var showsStyles: Bool {
+        session.selection != nil || ![.select, .crop, .spotlight].contains(tool)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -62,11 +65,16 @@ struct Editor: View {
                 HStack(spacing: 12) {
                     imageTools.frame(width: 188, alignment: .trailing)
                     drawingTools
-                    styles.frame(width: 188, alignment: .leading)
+                    // Reserve the same width on both sides so the drawing tools never shift.
+                    ZStack { if showsStyles { styles } }
+                        .frame(width: 188, alignment: .leading)
                 }.fixedSize()
                 VStack(spacing: 8) {
                     drawingTools
-                    HStack(spacing: 12) { imageTools; styles }
+                    HStack(spacing: 12) {
+                        imageTools
+                        if showsStyles { styles }
+                    }
                 }.fixedSize()
             }
             .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: tool)
@@ -183,7 +191,6 @@ struct Editor: View {
         }
         .padding(.horizontal, 6).frame(height: 40)
         .floatingSurface(Capsule())
-        .opacity([.select, .crop, .spotlight].contains(tool) && session.selection == nil ? 0 : 1)
     }
 
     private var chevron: some View {
@@ -213,8 +220,12 @@ struct Editor: View {
                     }.buttonStyle(.plain).accessibilityLabel(swatch.description)
                 }
             }
-            ColorPicker("Custom color", selection: binding, supportsOpacity: false)
-        }.padding(16).frame(width: 264).inspectorSurface()
+            HStack {
+                Text("Custom color")
+                Spacer()
+                ColorPicker("Custom color", selection: binding, supportsOpacity: false).labelsHidden()
+            }
+        }.padding(16).frame(width: 257).inspectorSurface()
     }
 
     private var widthOptions: some View {
@@ -233,10 +244,14 @@ struct Editor: View {
             .accessibilityLabel("Size")
             .onDisappear { resizeGroup = UUID() }
             if [.line, .arrow, .box, .ellipse].contains(tool) {
-                Toggle("Dashed line", isOn: Binding(get: { session.dashed }, set: { value in
-                    session.dashed = value
-                    session.restyle { $0.dashed = value }
-                })).toggleStyle(.switch).controlSize(.small)
+                HStack {
+                    Text("Dashed line")
+                    Spacer()
+                    Toggle("Dashed line", isOn: Binding(get: { session.dashed }, set: { value in
+                        session.dashed = value
+                        session.restyle { $0.dashed = value }
+                    })).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                }
             }
         }.padding(16).frame(width: 224).inspectorSurface()
     }

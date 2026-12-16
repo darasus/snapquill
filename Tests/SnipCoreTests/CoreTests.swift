@@ -151,6 +151,25 @@ extension CoreTests {
         XCTAssertEqual(doc.marks.first?.points.last?.y, 61)
     }
 
+    func testBackdropStaysInsideItsFrameOnALargerCanvas() throws {
+        var doc = try sample()
+        var backdrop = Backdrop()
+        backdrop.colors = [.blue, .green]
+        backdrop.padding = 10
+        doc.setBackdrop(backdrop)
+        // The editor has a margin on every side, unlike an exported bitmap.
+        let canvas = try XCTUnwrap(CGContext(data: nil, width: 160, height: 140,
+            bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        canvas.translateBy(x: 30, y: 30)
+        doc.draw(in: canvas)
+        let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(canvas.makeImage()))
+        for (x, y) in [(80, 10), (80, 130), (10, 70), (150, 70)] {
+            XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: x, y: y)).alphaComponent, 0)
+        }
+        XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: 80, y: 25)).alphaComponent, 1)
+    }
+
     func testCroppedBackdropMatchesOutputAndUndo() throws {
         var doc = try sample()
         var backdrop = Backdrop()

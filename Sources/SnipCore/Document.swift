@@ -144,6 +144,7 @@ public struct MarkupDocument {
     public func draw(in context: CGContext, draft: Mark? = nil) {
         context.saveGState()
         defer { context.restoreGState() }
+        context.clip(to: frame)
         backdrop.draw(in: context, bounds: bounds, frame: frame)
         context.clip(to: bounds)
         context.drawTopDown(source, in: sourceRect)

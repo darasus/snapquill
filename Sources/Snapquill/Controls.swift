@@ -5,6 +5,11 @@ extension View {
         background(Color(nsColor: .windowBackgroundColor).opacity(0.82))
     }
 
+    func overlaySurface<S: InsettableShape>(_ shape: S) -> some View {
+        background(Color(nsColor: .windowBackgroundColor).opacity(0.58), in: shape)
+            .floatingSurface(shape)
+    }
+
     @ViewBuilder
     func floatingSurface<S: InsettableShape>(_ shape: S) -> some View {
         #if compiler(>=6.2)

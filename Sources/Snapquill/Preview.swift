@@ -39,7 +39,7 @@ struct PreviewCard: View {
         }
         .padding(8).padding(.bottom, 4)
         .frame(width: size.width, height: size.height)
-        .floatingSurface(RoundedRectangle(cornerRadius: 21))
+        .overlaySurface(RoundedRectangle(cornerRadius: 21))
         .overlay(RoundedRectangle(cornerRadius: 21).strokeBorder(.primary.opacity(0.1)))
         .environment(\.controlActiveState, .key)
     }

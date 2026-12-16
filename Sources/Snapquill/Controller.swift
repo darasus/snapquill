@@ -183,6 +183,8 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
             window.isMovableByWindowBackground = true
             window.isReleasedWhenClosed = false
             let content = NSHostingView(rootView: Preferences(controller: self, shortcuts: shortcuts, updates: updates))
+            // The sidebar and background cover the title bar. The page supplies its own top inset.
+            content.safeAreaRegions = []
             content.sizingOptions = []
             window.contentView = content
             window.delegate = self
@@ -346,7 +348,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         let content = Label(text, systemImage: "checkmark.circle.fill")
             .font(.system(size: 14, weight: .medium))
             .symbolRenderingMode(.hierarchical)
-            .frame(width: 190, height: 46).floatingSurface(Capsule())
+            .frame(width: 190, height: 46).overlaySurface(Capsule())
         preview = floating(content, size: NSSize(width: 190, height: 46))
         dismissal = Task {
             try? await Task.sleep(for: .seconds(1.6))

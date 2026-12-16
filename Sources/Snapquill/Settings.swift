@@ -50,34 +50,40 @@ struct Preferences: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            sidebar.frame(width: 194)
+            sidebar.frame(width: 194).frame(maxHeight: .infinity, alignment: .top)
                 .background(.primary.opacity(scheme == .dark ? 0.035 : 0.032))
             Divider()
-            VStack(alignment: .leading, spacing: 22) {
-                Text(page.rawValue).font(.system(size: 21, weight: .semibold))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(page.rawValue)
+                    .font(.system(size: 21, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
-                Group {
-                    switch page {
-                    case .general: general
-                    case .capture: capture
-                    case .preview: preview
-                    case .shortcuts: shortcutSettings
-                    case .updates: UpdateSettings(updates: updates)
-                    }
+                    .padding(.horizontal, 34).padding(.top, 38).padding(.bottom, 22)
+                ScrollView {
+                    pageContent
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 34).padding(.bottom, 24)
                 }
+                .scrollBounceBehavior(.basedOnSize)
                 .id(page)
                 .transition(.opacity)
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 34).padding(.top, 38).padding(.bottom, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .background(scheme == .dark ? Color(red: 0.115, green: 0.116, blue: 0.13) : Color(white: 0.992))
         .font(.system(size: 13)).toggleStyle(.switch).controlSize(.small)
-        .ignoresSafeArea()
         .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: page)
         .onChange(of: page) { shortcuts.stop() }
         .onDisappear { shortcuts.stop() }
+    }
+
+    @ViewBuilder private var pageContent: some View {
+        switch page {
+        case .general: general
+        case .capture: capture
+        case .preview: preview
+        case .shortcuts: shortcutSettings
+        case .updates: UpdateSettings(updates: updates)
+        }
     }
 
     private var sidebar: some View {
