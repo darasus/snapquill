@@ -76,7 +76,11 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMainMenu()
         applyAppearance()
-        updates.schedule()
+        updates.canRestart = { [weak self] in
+            guard let self else { return false }
+            return !self.busy && self.recording == nil && self.editors.isEmpty
+        }
+        updates.start()
         // Only handle navigation inside our own popover. Leave menu tracking and other windows alone.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.popover.isShown,
@@ -165,9 +169,14 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     }
 
     @objc func checkUpdates() {
-        preferencesPage = .updates
-        openSettings()
-        updates.check()
+        if updates.canCheck {
+            popover.performClose(nil)
+            NSApp.activate()
+            updates.check()
+        } else {
+            preferencesPage = .updates
+            openSettings()
+        }
     }
 
     @objc func openSettings() {

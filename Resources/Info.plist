@@ -12,5 +12,14 @@
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSScreenCaptureUsageDescription</key><string>Snapquill captures your screen only when you start a capture.</string>
+    <key>SUFeedURL</key><string>https://github.com/darasus/snapquill/releases/latest/download/appcast-arm64.xml</string>
+    <key>SUPublicEDKey</key><string>3HiYIZZqTo5CAaCM96WEodZooV6xcs6c9AR5DEH8dvc=</string>
+    <key>SUEnableAutomaticChecks</key><false/>
+    <key>SUScheduledCheckInterval</key><integer>86400</integer>
+    <key>SUAllowsAutomaticUpdates</key><false/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
+    <key>SURequireSignedFeed</key><true/>
+    <key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
+    <key>SURequireFeedBundleIdentifier</key><true/>
 </dict>
 </plist>

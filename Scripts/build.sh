@@ -16,15 +16,19 @@ if [[ $# -gt 0 ]]; then
     args+=(--arch "$cpu")
 fi
 
-swift build "${args[@]}"
+swift build "${args[@]}" --force-resolved-versions
 bin="$(swift build "${args[@]}" --show-bin-path)"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/Snapquill" "$app/Contents/MacOS/"
 cp Resources/Info.plist "$app/Contents/"
+mkdir -p "$app/Contents/Frameworks"
+ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+cp .build/artifacts/sparkle/Sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE"
 if [[ $# -gt 0 ]]; then
     [[ "$(lipo -archs "$app/Contents/MacOS/Snapquill")" == "$cpu" ]] || {
         echo "Expected a $cpu binary" >&2; exit 1
     }
+    plutil -replace SUFeedURL -string "https://github.com/darasus/snapquill/releases/latest/download/appcast-$1.xml" "$app/Contents/Info.plist"
     for key in CFBundleShortVersionString CFBundleVersion; do
         plutil -replace "$key" -string "$version" "$app/Contents/Info.plist"
     done
@@ -50,8 +54,7 @@ xcrun actool "$PWD/Resources/AppIcon.icon" --app-icon AppIcon \
 for file in Assets.car AppIcon.icns; do
     [[ -s "$resources/$file" ]] || { echo "Missing compiled icon resource $file" >&2; exit 1; }
 done
-codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+./Scripts/sign-app.sh "$app" -
 # Invalidate Finder’s cached icon after rebuilding a bundle in place.
 touch "$app"
 echo "Built $app"

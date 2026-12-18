@@ -56,7 +56,7 @@ for arch in arm64 x64; do
         exit 1
     fi
     if [[ "$signed" == true ]]; then
-        codesign --force --options runtime --timestamp --keychain "$keychain" --sign "$identity" "$app"
+        ./Scripts/sign-app.sh "$app" "$identity" "$keychain"
     fi
     codesign --verify --deep --strict "$app"
     mkdir "$work/$arch"

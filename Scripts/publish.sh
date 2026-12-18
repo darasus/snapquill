@@ -13,7 +13,7 @@ if [[ "$GITHUB_REF" != refs/heads/main || "$(git rev-parse HEAD)" != "$GITHUB_SH
     echo "Expected the triggering commit on main" >&2
     exit 1
 fi
-assets=(dist/Snapquill-"$version"-{arm64,x64}.{dmg,zip} dist/SHA256SUMS.txt)
+assets=(dist/Snapquill-"$version"-{arm64,x64}.{dmg,zip} dist/appcast-{arm64,x64}.xml dist/SHA256SUMS.txt)
 for asset in "${assets[@]}"; do
     [[ -s "$asset" ]] || { echo "Missing release asset: $asset" >&2; exit 1; }
 done
@@ -35,9 +35,11 @@ if draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"; then
     fi
 else
     gh release create "$tag" --verify-tag --draft --title "Snapquill $version" --generate-notes \
-        --notes "For macOS 14 or later, download **arm64** for Apple silicon or **x64** for Intel. Open the DMG and drag Snapquill to Applications, or use the ZIP.
+        --notes "Snapquill 0.1.6 and later can install signed updates in the app. Choose **More (…) → Check for Updates…**, then **Install Update** and **Install and Relaunch**.
 
-Signed with Developer ID and notarized by Apple."
+**First install or upgrading from 0.1.5 or earlier?** Download the [Apple silicon ZIP](https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Snapquill-$version-arm64.zip) or [Intel ZIP](https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Snapquill-$version-x64.zip). Quit Snapquill, unzip the download, and move Snapquill to Applications. This one-time step enables future in-app updates.
+
+Requires macOS 14 or later. Signed with Developer ID and notarized by Apple."
 fi
 
 # Retrying a failed upload replaces only draft assets. Publish all downloads together.

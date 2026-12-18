@@ -1,103 +1,128 @@
 import AppKit
+import Combine
 import SnipCore
+import Sparkle
 
 @MainActor
-final class Updates: ObservableObject {
-    let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate, @MainActor SPUStandardUserDriverDelegate {
+    private lazy var controller = SPUStandardUpdaterController(
+        startingUpdater: false, updaterDelegate: self, userDriverDelegate: self
+    )
+    private let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     private let preview = Bundle.main.object(forInfoDictionaryKey: "SnapquillPreview") as? Bool ?? false
+    private let defaults = UserDefaults.standard
+    private(set) var enabled = false
+    var canRestart: () -> Bool = { true }
+
+    @Published private(set) var canCheck = false
+    @Published private(set) var available: ReleaseVersion?
+    @Published private(set) var lastCheck: Date?
+    @Published private(set) var failure: String?
+    @Published var automatic = false {
+        didSet {
+            if enabled && automatic != controller.updater.automaticallyChecksForUpdates {
+                controller.updater.automaticallyChecksForUpdates = automatic
+            }
+        }
+    }
+
     var versionLabel: String {
         guard let installed else { return "Development build" }
         return "Version \(installed)" + (preview ? " Preview" : "")
     }
-    @Published private(set) var checking = false
-    @Published private(set) var latest: PublishedRelease?
-    @Published private(set) var failure: String?
-    @Published private(set) var lastCheck = UserDefaults.standard.object(forKey: "lastCheck") as? Date
-    @Published var automatic = UserDefaults.standard.bool(forKey: "checkAutomatically") {
-        didSet {
-            UserDefaults.standard.set(automatic, forKey: "checkAutomatically")
-            schedule()
-        }
-    }
-    private var scheduleTask: Task<Void, Never>?
-
-    init() {
-        // Keep the last result across launches, including the sidebar badge.
-        if let data = UserDefaults.standard.data(forKey: "lastRelease") {
-            latest = try? PublishedRelease(data: data, status: 200, appleSilicon: Self.appleSilicon)
-        }
-    }
-
-    var available: PublishedRelease? {
-        guard let latest, latest.isUpdate(for: installed, preview: preview) else { return nil }
-        return latest
-    }
 
     var status: String {
-        if checking { return "Checking for updates…" }
-        if failure != nil { return "Couldn’t check for updates" }
-        if let available { return "Snapquill \(available.version) is available" }
-        if let latest {
-            if let installed, let current = ReleaseVersion(installed), current >= latest.version {
-                return preview ? "No newer release available" : "You’re up to date"
-            }
-            return "Latest release is \(latest.version)"
-        }
-        return "Check for a newer version"
+        if !enabled { return "Updates are disabled in development builds" }
+        if !canCheck { return "Updating…" }
+        if failure != nil { return "Update failed" }
+        if let available { return "Snapquill \(available) is available" }
+        return lastCheck == nil ? "Check for a newer version" : "No updates available"
     }
 
-    private static var appleSilicon: Bool {
-        #if arch(arm64)
-        return true
-        #else
-        // An Intel build can also run under Rosetta.
-        var translated: Int32 = 0
-        var size = MemoryLayout.size(ofValue: translated)
-        return sysctlbyname("sysctl.proc_translated", &translated, &size, nil, 0) == 0 && translated == 1
-        #endif
+    func start() {
+        guard !enabled, !preview, Bundle.main.bundleIdentifier == "org.snapquill.Snapquill" else { return }
+        let updater = controller.updater
+        updater.clearFeedURLFromUserDefaults()
+        if let previous = defaults.object(forKey: "checkAutomatically") as? Bool {
+            updater.automaticallyChecksForUpdates = previous
+            defaults.removeObject(forKey: "checkAutomatically")
+        }
+        defaults.removeObject(forKey: "lastRelease")
+        if let installed, let current = ReleaseVersion(installed),
+           let saved = defaults.string(forKey: "availableVersion").flatMap(ReleaseVersion.init), saved > current {
+            available = saved
+        }
+        enabled = true
+        controller.startUpdater()
+        updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
+        updater.publisher(for: \.automaticallyChecksForUpdates).assign(to: &$automatic)
+        updater.publisher(for: \.lastUpdateCheckDate).assign(to: &$lastCheck)
     }
 
     func check() {
-        guard !checking else { return }
-        checking = true
+        guard canCheck else { return }
         failure = nil
-        Task {
-            defer { checking = false }
-            var request = URLRequest(url: PublishedRelease.endpoint, cachePolicy: .reloadIgnoringLocalCacheData,
-                                     timeoutInterval: 15)
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            request.setValue("Snapquill", forHTTPHeaderField: "User-Agent")
-            let session = URLSession(configuration: .ephemeral)
-            defer { session.finishTasksAndInvalidate() }
-            do {
-                let (data, response) = try await session.data(for: request)
-                latest = try PublishedRelease(data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0,
-                                              appleSilicon: Self.appleSilicon)
-                if data.count <= 64 * 1024 {
-                    UserDefaults.standard.set(data, forKey: "lastRelease")
-                } else {
-                    UserDefaults.standard.removeObject(forKey: "lastRelease")
-                }
-                lastCheck = Date()
-                UserDefaults.standard.set(lastCheck, forKey: "lastCheck")
-            } catch {
-                failure = error.localizedDescription
-            }
-        }
+        controller.checkForUpdates(nil)
     }
 
-    func schedule() {
-        scheduleTask?.cancel()
-        guard automatic else { return }
-        scheduleTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard self != nil else { return }
-                let lastCheck = self?.lastCheck ?? .distantPast
-                if self?.latest == nil || Date().timeIntervalSince(lastCheck) >= 86400 {
-                    self?.check()
-                }
-                try? await Task.sleep(for: .seconds(3600))
-            }
+    func feedURLString(for updater: SPUUpdater) -> String? {
+        #if arch(x86_64)
+        // Migrate an Intel installation running under Rosetta to a native build.
+        var translated: Int32 = 0
+        var size = MemoryLayout.size(ofValue: translated)
+        if sysctlbyname("sysctl.proc_translated", &translated, &size, nil, 0) == 0 && translated == 1 {
+            return "https://github.com/darasus/snapquill/releases/latest/download/appcast-arm64.xml"
         }
+        #endif
+        return nil
+    }
+
+    // Scheduled checks show a badge until the user opens the standard install dialog.
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem,
+                                                              andInImmediateFocus immediateFocus: Bool) -> Bool {
+        false
+    }
+
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,
+                                                  state: SPUUserUpdateState) {
+        failure = nil
+        setAvailable(ReleaseVersion(update.versionString))
+    }
+
+    private func setAvailable(_ version: ReleaseVersion?) {
+        available = version
+        defaults.set(version?.description, forKey: "availableVersion")
+    }
+
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
+        failure = nil
+        setAvailable(nil)
+    }
+
+    func updater(_ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice,
+                 forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
+        if choice == .skip { setAvailable(nil) }
+    }
+
+    func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
+        let nsError = error as NSError
+        if nsError.domain == SUSparkleErrorDomain {
+            let code = SUError(rawValue: OSStatus(nsError.code))
+            if code == .noUpdateError || code == .installationCanceledError { return }
+        }
+        failure = error.localizedDescription
+    }
+
+    func updaterShouldRelaunchApplication(_ updater: SPUUpdater) -> Bool {
+        guard canRestart() else {
+            let alert = NSAlert()
+            alert.messageText = "Finish your work before updating"
+            alert.informativeText = "Finish any capture or recording. Save and close open editors, then try the update again."
+            alert.runModal()
+            return false
+        }
+        return true
     }
 }

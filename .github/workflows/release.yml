@@ -54,6 +54,11 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: ./Scripts/package.sh "${{ steps.release.outputs.version }}"
 
+      - name: Sign and verify Sparkle updates
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: ./Scripts/appcasts.sh "${{ steps.release.outputs.version }}"
+
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

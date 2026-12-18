@@ -2,7 +2,7 @@
 
 # Snapquill
 
-A native macOS menu bar app for capturing and annotating screenshots, copying text, and recording video or GIFs. Built with SwiftUI, AppKit, ScreenCaptureKit, and Vision. No account, telemetry, or third-party dependencies.
+A native macOS menu bar app for capturing and annotating screenshots, copying text, and recording video or GIFs. Built with SwiftUI, AppKit, ScreenCaptureKit, and Vision. No account or telemetry. [Sparkle](https://sparkle-project.org/) handles in-app updates.
 
 <p>
   <img src="Docs/menu.png" width="255" alt="Capture menu with Record Screen and recent images">
@@ -11,7 +11,7 @@ A native macOS menu bar app for capturing and annotating screenshots, copying te
 
 ## Get started
 
-Download Snapquill from the [latest release](https://github.com/darasus/snapquill/releases/latest). Choose **arm64** for Apple silicon or **x64** for Intel. Open the DMG and drag Snapquill to Applications, or extract the ZIP. Each release states whether Apple notarized the build.
+For a first install or an upgrade from 0.1.5 or earlier, download Snapquill from the [latest release](https://github.com/darasus/snapquill/releases/latest). Choose **arm64** for Apple silicon or **x64** for Intel. Open the DMG and drag Snapquill to Applications, or extract the ZIP. After that, choose **More (…) → Check for Updates…** to install new versions without opening a disk image.
 
 ### Build from source
 
@@ -26,7 +26,7 @@ open dist/Snapquill.app
 
 Look for the overlapping snapshots in the menu bar. Choose a capture mode or use **More (…) → Open Image** to annotate an existing image. Screenshots and recordings require screen recording access. If prompted, enable Snapquill under **System Settings → Privacy & Security → Screen & System Audio Recording**, then quit and reopen the app.
 
-The local build appears as **Snapquill Dev**. Its bundle ID and screen recording permission are separate from the signed release. macOS may ask again after an ad hoc rebuild.
+The local build appears as **Snapquill Dev** and has in-app updates disabled. Its bundle ID and screen recording permission are separate from the signed release. macOS may ask again after an ad hoc rebuild.
 
 If the switch is on but capture still fails after switching builds, quit Snapquill. In **Screen & System Audio Recording**, select the stale Snapquill entry, click **−**, then click **+** and select the installed copy in Applications. Reopen that copy and try **Capture Area**.
 
@@ -57,7 +57,7 @@ Type to filter actions in the menu. Use ↑ and ↓ to select, Return to run, an
 - **Capture** controls the screenshot pointer, window shadows, clipboard, and automatic PNG saves to a folder of your choice.
 - **Preview & History** lets you choose between a floating preview, the editor, or neither. Set the preview corner and dismissal time here, and manage in-memory history.
 - **Shortcuts** lets you assign a global shortcut to each capture mode. Click a shortcut, then press a key combination with ⌘, ⌥, or ⌃, or a function key. Escape cancels. Delete clears the assignment. If another app owns a shortcut, try a different combination.
-- **Updates** compares the running version with the latest stable release on GitHub. Click **Check for Updates** or enable daily checks. When an update is available, choose **Download DMG** for your Mac, quit Snapquill, and drag the new app into Applications.
+- **Updates** lets you check for a new version or enable daily checks. A blue dot beside Settings marks an available update. Save and close open editors and finish any recording. Choose **Update…**, then **Install Update** and **Install and Relaunch**. Snapquill downloads the correct ZIP for your Mac and verifies it before installation.
 
 <img src="Docs/settings.png" width="640" alt="General settings with appearance, launch at login, and screen recording permissions">
 
@@ -80,7 +80,7 @@ Snapquill uses the macOS screenshot utility and processes text locally with Visi
 
 Recordings use ScreenCaptureKit. System audio is off by default. Snapquill never records the microphone. Video encoding and GIF conversion happen locally. Snapquill removes the temporary recording files after you save or discard the result.
 
-Update checks contact the public GitHub releases API. Automatic checks are off by default. Checks send no captures or clipboard contents and never install software.
+Sparkle checks a signed update feed on GitHub. Automatic checks are off by default. Checks send no captures or clipboard contents. You decide when to download and install an update.
 
 Redaction is flattened into exported images. **The original remains unredacted** in Recent, any pinned preview, and any automatic save or clipboard copy made before editing. Turn off automatic saves and copies before capturing sensitive information.
 
@@ -94,7 +94,13 @@ Every push to `main`, including a merged pull request, triggers the [release wor
 
 The first version is `0.1.0`. Each new release increments the highest stable tag’s patch number. To start a new minor or major series, raise `CFBundleShortVersionString` in `Resources/Info.plist`. The workflow stamps both version fields in the packaged apps and leaves the source tree unchanged.
 
-If upload fails, rerun the failed workflow. It resumes the draft for the same tag and leaves already published releases intact. To exercise the versioning and retry logic locally without publishing, run `./Scripts/test-release.sh`.
+If upload fails, rerun the failed workflow. It resumes the draft for the same tag and leaves already published releases intact. To test versioning, update signatures and release retries locally without publishing, run `./Scripts/test-release.sh`.
+
+### In-app updates
+
+The workflow signs the final notarized ZIPs and publishes two signed Sparkle feeds, `appcast-arm64.xml` and `appcast-x64.xml`, alongside them in the same release. The app reads its feed from the latest GitHub release. The release fails if a ZIP signature cannot be verified with the public key in the app.
+
+The repository’s `SPARKLE_PRIVATE_KEY` Actions secret holds the base64-encoded Sparkle signing key. Keep a secure backup of the matching Keychain item (account `org.snapquill.Snapquill`). The public key is `SUPublicEDKey` in [Info.plist](Resources/Info.plist). Preserve this key pair across releases so installed versions can verify future updates.
 
 ### Apple signing and notarization
 

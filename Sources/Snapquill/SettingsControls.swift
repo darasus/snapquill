@@ -163,39 +163,41 @@ struct UpdateSettings: View {
                     Text(updates.versionLabel).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Link("Release Notes", destination: updates.latest?.page ?? PublishedRelease.releases)
+                Link("Release Notes", destination: URL(string: "https://github.com/darasus/snapquill/releases/latest")!)
             }
             SettingsGroup("Software update") {
                 HStack(spacing: 10) {
                     statusIcon.frame(width: 20)
                     SettingRow(updates.status, detail: detail) {
-                        Button(updates.failure == nil ? "Check for Updates" : "Try Again") { updates.check() }
-                            .disabled(updates.checking).controlSize(.regular)
-                    }
-                }
-                if let release = updates.available {
-                    Divider()
-                    SettingRow("Version \(release.version)", detail: "Open the disk image and drag Snapquill to Applications.") {
-                        Link(release.download == nil ? "View Release" : "Download DMG", destination: release.download ?? release.page)
-                            .buttonStyle(.borderedProminent).controlSize(.regular)
+                        if updates.enabled {
+                            if updates.available != nil && updates.failure == nil {
+                                Button("Update…") { updates.check() }
+                                    .buttonStyle(.borderedProminent).disabled(!updates.canCheck)
+                            } else {
+                                Button(updates.failure == nil ? "Check for Updates" : "Try Again") { updates.check() }
+                                    .disabled(!updates.canCheck)
+                            }
+                        }
                     }
                 }
             }
-            SettingsGroup("Preferences") {
-                SettingToggle("Check automatically", detail: "Check GitHub once a day while Snapquill is running. You choose when to download.",
-                              isOn: $updates.automatic)
+            if updates.enabled {
+                SettingsGroup("Preferences") {
+                    SettingToggle("Check automatically", detail: "Check daily while Snapquill is running. You choose when to install.",
+                                  isOn: $updates.automatic)
+                }
             }
         }
     }
 
     @ViewBuilder private var statusIcon: some View {
-        if updates.checking {
+        if updates.enabled && !updates.canCheck {
             ProgressView().controlSize(.small)
         } else if updates.failure != nil {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.title3)
         } else if updates.available != nil {
             Image(systemName: "arrow.down.circle.fill").foregroundStyle(.blue).font(.title3)
-        } else if updates.latest != nil {
+        } else if updates.lastCheck != nil {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title3)
         } else {
             Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.secondary).font(.title3)
@@ -203,7 +205,9 @@ struct UpdateSettings: View {
     }
 
     private var detail: String? {
+        guard updates.enabled else { return nil }
         if let failure = updates.failure { return failure }
+        if updates.available != nil { return "Snapquill will restart after installation." }
         guard let last = updates.lastCheck else { return "Check GitHub for the latest stable release." }
         return "Last checked \(last.formatted(date: .abbreviated, time: .shortened))"
     }
