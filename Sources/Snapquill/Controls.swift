@@ -62,20 +62,3 @@ struct RoundButton: View {
         .onHover { hovered = $0 }
     }
 }
-
-struct CopyButton: View {
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Text("Copy")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 15)
-                .frame(height: 30)
-                .background(Color.accentColor, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help("Copy to clipboard")
-    }
-}
