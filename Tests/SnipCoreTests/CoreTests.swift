@@ -43,17 +43,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(second.pathExtension, "png")
     }
 
-    func testHistory() {
-        struct Item: Identifiable { let id: Int }
-        var history = History<Item>(limit: 2)
-        for id in [1, 2, 3, 2] { history.add(Item(id: id)) }
-        XCTAssertEqual(history.items.map(\.id), [2, 3])
-        history.remove(2)
-        XCTAssertEqual(history.items.map(\.id), [3])
-        history.clear()
-        XCTAssertTrue(history.items.isEmpty)
-    }
-
     private func sample() throws -> MarkupDocument {
         let context = try XCTUnwrap(CGContext(data: nil, width: 100, height: 80, bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),

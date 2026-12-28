@@ -54,18 +54,3 @@ public enum Files {
         }
     }
 }
-
-public struct History<Item: Identifiable> {
-    public private(set) var items: [Item] = []
-    public let limit: Int
-    public init(limit: Int = 8) { self.limit = max(1, limit) }
-
-    public mutating func add(_ item: Item) {
-        remove(item.id)
-        items.insert(item, at: 0)
-        if items.count > limit { items.removeLast() }
-    }
-
-    public mutating func remove(_ id: Item.ID) { items.removeAll { $0.id == id } }
-    public mutating func clear() { items.removeAll() }
-}

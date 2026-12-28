@@ -14,7 +14,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         withExtendedLifetime(controller) { app.run() }
     }
 
-    @Published var history = History<Shot>()
+    let history = CaptureHistory()
     let updates = Updates()
     @Published var preferencesPage = PreferencesPage.general
     @Published var appearance = AppAppearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
@@ -49,18 +49,13 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         didSet { UserDefaults.standard.set(folder, forKey: "folder") }
     }
     private var settingsWindow: NSWindow?
+    private var recentWindow: NSWindow?
     @Published var message: String?
     @Published var autoCopy = UserDefaults.standard.bool(forKey: "autoCopy") {
         didSet { UserDefaults.standard.set(autoCopy, forKey: "autoCopy") }
     }
     @Published var autoSave = UserDefaults.standard.bool(forKey: "autoSave") {
         didSet { UserDefaults.standard.set(autoSave, forKey: "autoSave") }
-    }
-    @Published var remember = UserDefaults.standard.object(forKey: "remember") as? Bool ?? true {
-        didSet {
-            UserDefaults.standard.set(remember, forKey: "remember")
-            if !remember { history.clear() }
-        }
     }
 
     private var statusItem: NSStatusItem!
@@ -74,11 +69,12 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     private(set) var shortcuts: Shortcuts!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        history.start()
         installMainMenu()
         applyAppearance()
         updates.canRestart = { [weak self] in
             guard let self else { return false }
-            return !self.busy && self.recording == nil && self.editors.isEmpty
+            return !self.busy && self.recording == nil && self.editors.isEmpty && !self.history.isWriting
         }
         updates.start()
         // Only handle navigation inside our own popover. Leave menu tracking and other windows alone.
@@ -99,7 +95,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         button.action = #selector(toggle)
         popover.behavior = .transient
         popover.animates = false
-        popover.contentViewController = NSHostingController(rootView: Dashboard(controller: self, shortcuts: shortcuts, updates: updates))
+        popover.contentViewController = NSHostingController(rootView: Dashboard(controller: self, history: history, updates: updates))
     }
 
     private func installMainMenu() {
@@ -179,6 +175,27 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         }
     }
 
+    func showRecentCaptures() {
+        popover.performClose(nil)
+        if recentWindow == nil {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 360),
+                                  styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                                  backing: .buffered, defer: false)
+            window.title = "Recent Captures"
+            window.isReleasedWhenClosed = false
+            window.contentMinSize = CGSize(width: 440, height: 240)
+            let content = NSHostingView(rootView: RecentCaptures(controller: self, history: history))
+            // Let the window size the adaptive grid, including when history becomes empty.
+            content.sizingOptions = []
+            window.contentView = content
+            window.delegate = self
+            window.center()
+            recentWindow = window
+        }
+        NSApp.activate()
+        recentWindow?.makeKeyAndOrderFront(nil)
+    }
+
     @objc func openSettings() {
         popover.performClose(nil)
         if settingsWindow == nil {
@@ -190,7 +207,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
             window.titlebarAppearsTransparent = true
             window.isMovableByWindowBackground = true
             window.isReleasedWhenClosed = false
-            let content = NSHostingView(rootView: Preferences(controller: self, shortcuts: shortcuts, updates: updates))
+            let content = NSHostingView(rootView: Preferences(controller: self, history: history, shortcuts: shortcuts, updates: updates))
             // The sidebar and background cover the title bar. The page supplies its own top inset.
             content.safeAreaRegions = []
             content.sizingOptions = []
@@ -262,7 +279,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     }
 
     private func beginRecording(search: String) {
-        let session = RecordingSession(status: statusItem)
+        let session = RecordingSession(status: statusItem, history: history)
         recording = session
         let saved = UserDefaults.standard.string(forKey: "recordingFormat") ?? ""
         let format: RecordingFormat = search.localizedCaseInsensitiveContains("gif") ? .gif
@@ -272,25 +289,36 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
             defer {
                 recording = nil
                 busy = false
-                if quitAfterRecording { NSApp.reply(toApplicationShouldTerminate: true) }
+                if quitAfterRecording { finishHistoryAndQuit() }
             }
             do {
                 if let url = try await session.run(format: format, folder: folder) {
-                    toast(url.pathExtension == "gif" ? "GIF saved" : "Video saved")
+                    toast(url.pathExtension.lowercased() == "gif" ? "GIF saved" : "Video saved")
                 }
             } catch { report(error) }
         }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let recording else { return .terminateNow }
-        quitAfterRecording = true
-        recording.toggle()
+        if let recording {
+            quitAfterRecording = true
+            recording.toggle()
+        } else if history.isWriting {
+            finishHistoryAndQuit()
+        } else {
+            return .terminateNow
+        }
         return .terminateLater
     }
 
+    private func finishHistoryAndQuit() {
+        Task {
+            await history.finish()
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+    }
+
     func accept(_ shot: Shot) {
-        if remember { history.add(shot) }
         dismiss()
         var saved = false
         let copied = autoCopy && copy(shot, close: false)
@@ -302,7 +330,11 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
                 message = copied ? "Copied and saved" : "Image saved"
             } catch { report(error) }
         }
-        let needsPreview = !copied && !saved && !remember
+        let needsDestination = !copied && !saved && afterCapture != "editor"
+        history.add(shot) { [weak self] in
+            if needsDestination { self?.edit(shot) }
+        }
+        let needsPreview = needsDestination && !history.enabled
         if afterCapture == "editor" { edit(shot) }
         else if afterCapture == "preview" || needsPreview {
             showPreview(shot)
@@ -416,6 +448,11 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         pins[id] = panel
     }
 
+    func openRecording(_ url: URL) {
+        popover.performClose(nil)
+        if !NSWorkspace.shared.open(url) { report(CocoaError(.fileReadUnknown)) }
+    }
+
     @objc func openImage() {
         popover.performClose(nil)
         NSApp.activate()
@@ -436,6 +473,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
+        if window === recentWindow { recentWindow = nil }
         editors.removeValue(forKey: window)
     }
 

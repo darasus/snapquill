@@ -11,11 +11,13 @@ private final class SelectionPanel: NSPanel {
 final class RecordingSession {
     private let recorder = ScreenRecorder()
     private let status: NSStatusItem
+    private let history: CaptureHistory
     private var selection: CheckedContinuation<RecordingSelection?, Never>?
     private var stopping = false
 
-    init(status: NSStatusItem) {
+    init(status: NSStatusItem, history: CaptureHistory) {
         self.status = status
+        self.history = history
     }
 
     func toggle() {
@@ -168,6 +170,10 @@ final class RecordingSession {
             }
             do {
                 try await Files.exportRecording(file, to: url)
+                // Archive the local source before run() removes it. The user can
+                // immediately move the export, including on an external volume.
+                history.addRecording(file)
+                await history.finish()
                 return url
             } catch { NSAlert(error: error).runModal() }
         }

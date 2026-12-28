@@ -1,38 +1,6 @@
 import SwiftUI
 import SnipCore
 
-extension KeyBinding {
-    var caps: [String] {
-        var labels: [String] = []
-        if modifiers.contains(.control) { labels.append("⌃") }
-        if modifiers.contains(.option) { labels.append("⌥") }
-        if modifiers.contains(.shift) { labels.append("⇧") }
-        if modifiers.contains(.command) { labels.append("⌘") }
-        return labels + [label]
-    }
-}
-
-struct Keycaps: View {
-    let labels: [String]
-    var size: CGFloat = 17
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(labels.indices, id: \.self) { i in
-                Text(labels[i])
-                    .font(.system(size: size * 0.63, weight: .medium, design: .rounded))
-                    .padding(.horizontal, 3)
-                    .frame(minWidth: size, minHeight: size)
-                    .foregroundStyle(.primary.opacity(0.76))
-                    .background(.primary.opacity(0.075), in: RoundedRectangle(cornerRadius: 4))
-            }
-        }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(labels.joined())
-    }
-}
-
 extension CaptureMode {
     var tint: Color {
         switch self {
@@ -47,7 +15,7 @@ extension CaptureMode {
 
 struct Dashboard: View {
     @ObservedObject var controller: Controller
-    @ObservedObject var shortcuts: Shortcuts
+    @ObservedObject var history: CaptureHistory
     @ObservedObject var updates: Updates
     @FocusState private var searching: Bool
     @Environment(\.colorScheme) private var appearance
@@ -64,7 +32,7 @@ struct Dashboard: View {
                 }
             }
             .padding(6)
-            if controller.query.isEmpty && !controller.history.items.isEmpty { recent }
+            if controller.query.isEmpty && !history.items.isEmpty { recent }
             Divider()
             footer
         }
@@ -101,17 +69,7 @@ struct Dashboard: View {
                     Image(systemName: icon(command)).foregroundStyle(.secondary).frame(width: 17)
                 }
                 Text(command.title).font(.system(size: 13, weight: .medium))
-                if command == .capture(.record) {
-                    Text("Video / GIF").font(.system(size: 11)).foregroundStyle(.secondary)
-                }
                 Spacer(minLength: 4)
-                if case let .capture(mode) = command {
-                    if shortcuts.unavailable.contains(mode) {
-                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).help("Shortcut unavailable")
-                    } else if let binding = shortcuts.keys[mode] { Keycaps(labels: binding.caps) }
-                } else {
-                    Keycaps(labels: ["↩"])
-                }
             }
             .font(.system(size: 14, weight: .medium))
             .padding(.horizontal, 9).frame(height: 31)
@@ -143,7 +101,6 @@ struct Dashboard: View {
                 HStack(spacing: 6) {
                     if updates.available != nil { Circle().fill(.blue).frame(width: 6, height: 6) }
                     Text("Settings")
-                    Keycaps(labels: ["⌘", ","], size: 15)
                 }.frame(height: 26).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help("Settings")
@@ -165,35 +122,16 @@ struct Dashboard: View {
     private var recent: some View {
         VStack(spacing: 7) {
             HStack {
-                Text("Recent").fontWeight(.semibold)
+                Text("Recent").fontWeight(.semibold).foregroundStyle(.secondary)
                 Spacer()
-                Button { controller.history.clear() } label: {
-                    Text("Clear All").foregroundStyle(Color.secondary).fixedSize()
-                }.buttonStyle(.plain).help("Clear recent captures")
-            }.frame(width: 310).font(.system(size: 11)).foregroundStyle(.secondary)
+                Button("Show All") { controller.showRecentCaptures() }
+                    .buttonStyle(.link)
+                    .help("Show all recent captures")
+            }.frame(width: 310).font(.system(size: 11))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(controller.history.items) { shot in
-                        Button { controller.edit(shot) } label: {
-                            Image(nsImage: shot.displayImage).resizable().scaledToFill()
-                                .frame(width: 73, height: 43)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.primary.opacity(0.1)))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Annotate  ·  \(shot.dimensions)")
-                        .accessibilityLabel("Annotate \(shot.dimensions)")
-                        .onDrag { NSItemProvider(object: shot.displayImage) }
-                        .contextMenu {
-                            Button("Copy", systemImage: "doc.on.doc") { controller.copy(shot) }
-                            Button("Save As…", systemImage: "square.and.arrow.down") { controller.save(shot) }
-                            Button("Pin", systemImage: "pin") { controller.pin(shot) }
-                            Divider()
-                            Button("Remove", systemImage: "trash", role: .destructive) {
-                                controller.history.remove(shot.id)
-                            }
-                        }
+                    ForEach(history.items.prefix(8)) { entry in
+                        RecentCaptureButton(controller: controller, entry: entry, compact: true)
                     }
                 }
             }.frame(width: 310, height: 43)

@@ -98,6 +98,43 @@ final class RecordingTests: XCTestCase {
         XCTAssertEqual(descriptions.first?.mediaSubType.rawValue, kAudioFormatMPEG4AAC)
     }
 
+    func testRecordingHistoryKeepsIndependentPlayableCopiesAndThumbnails() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let movie = dir.appendingPathComponent("clip.mp4")
+        let gif = dir.appendingPathComponent("clip.gif")
+        let writer = try MovieWriter(url: movie, size: CGSize(width: 160, height: 96), systemAudio: false)
+        try writer.append(frame(at: .zero, white: true), isAudio: false)
+        try writer.append(frame(at: CMTime(value: 1, timescale: 10), white: false), isAudio: false)
+        let frames = try await finish(writer, at: CMTime(value: 2, timescale: 10))
+        try await GIFEncoder.convert(movie: movie, to: gif, frameCount: frames)
+        let root = dir.appendingPathComponent("History")
+        let store = HistoryStore(directory: root)
+        let now = Date()
+        let video = try await store.addRecording(movie, date: now)
+        let loop = try await store.addRecording(gif, date: now.addingTimeInterval(1))
+        XCTAssertEqual(video.kind, .video)
+        XCTAssertEqual(loop.kind, .gif)
+        let restored = try await HistoryStore(directory: root).load()
+        XCTAssertEqual(restored.map(\.id), [loop.id, video.id])
+        for item in restored {
+            XCTAssertEqual(item.dimensions, "160 × 96")
+            let preview = await store.loadThumbnail(for: item)
+            XCTAssertNotNil(preview)
+            let shot = await store.loadScreenshot(for: item)
+            XCTAssertNil(shot)
+        }
+        let original = try Data(contentsOf: movie)
+        try FileManager.default.removeItem(at: movie)
+        XCTAssertEqual(try Data(contentsOf: store.file(for: video)), original)
+        let exported = try Data(contentsOf: gif)
+        XCTAssertEqual(try Data(contentsOf: store.file(for: loop)), exported)
+        try await store.clear()
+        XCTAssertEqual(try Data(contentsOf: gif), exported)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
+    }
+
     func testMovieAndLoopingGIFPreserveIdleTime() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)

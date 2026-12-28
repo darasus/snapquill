@@ -37,8 +37,19 @@ enum PreferencesPage: String, CaseIterable {
     }
 }
 
+private extension HistoryRetention {
+    var label: String {
+        switch self {
+        case .forever: return "Forever"
+        case .day: return "1 day"
+        default: return "\(rawValue) days"
+        }
+    }
+}
+
 struct Preferences: View {
     @ObservedObject var controller: Controller
+    @ObservedObject var history: CaptureHistory
     @ObservedObject var shortcuts: Shortcuts
     @ObservedObject var updates: Updates
     @Environment(\.colorScheme) private var scheme
@@ -221,17 +232,50 @@ struct Preferences: View {
                 }.disabled(controller.afterCapture != "preview")
             }
             SettingsGroup("History") {
-                SettingToggle("Keep recent captures", detail: "Keep up to eight images in memory until you quit.", isOn: $controller.remember)
+                SettingToggle("Keep capture history", detail: "Store original screenshots and saved recordings on this Mac.",
+                              isOn: Binding(get: { history.enabled }, set: setHistoryEnabled))
                 Divider()
-                SettingRow("Recent captures") {
-                    Button("Clear History") { controller.history.clear() }.disabled(controller.history.items.isEmpty)
+                SettingRow("Keep for") {
+                    Picker("Keep history for", selection: Binding(get: { history.retention }, set: setRetention)) {
+                        ForEach(HistoryRetention.allCases, id: \.self) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }.labelsHidden().frame(width: 156, alignment: .trailing)
+                }.disabled(!history.enabled)
+                Divider()
+                SettingRow(history.items.count == 1 ? "1 capture" : "\(history.items.count) captures") {
+                    Button("Clear History…") {
+                        if confirmRemoval("Clear capture history?", action: "Clear History") { history.clear() }
+                    }.disabled(history.items.isEmpty)
                 }
             }
-            if !controller.remember && !controller.autoCopy && !controller.autoSave && controller.afterCapture != "editor" {
+            if !history.enabled && !controller.autoCopy && !controller.autoSave && controller.afterCapture != "editor" {
                 Text("With no other destination, Snapquill keeps a preview open so you can save the image.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private func setHistoryEnabled(_ enabled: Bool) {
+        if enabled || confirmRemoval("Turn off history and remove all captures?", action: "Turn Off") {
+            history.enabled = enabled
+        }
+    }
+
+    private func setRetention(_ retention: HistoryRetention) {
+        if let cutoff = retention.cutoff(at: Date()), history.items.contains(where: { $0.date <= cutoff }),
+           !confirmRemoval("Remove captures older than \(retention.label)?", action: "Remove Older Captures") { return }
+        history.retention = retention
+    }
+
+    private func confirmRemoval(_ question: String, action: String) -> Bool {
+        guard !history.items.isEmpty else { return true }
+        let alert = NSAlert()
+        alert.messageText = question
+        alert.informativeText = "This permanently removes the history copies and their thumbnails. Files you saved separately will remain."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: action).hasDestructiveAction = true
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     private var shortcutSettings: some View {

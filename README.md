@@ -49,13 +49,13 @@ Type to filter actions in the menu. Use ↑ and ↓ to select, Return to run, an
 1. Choose **Record Screen** or press **⌥⇧⌘7**. Use the full display or drag to select an area. Drag inside the selection to move it, or drag a corner to resize it.
 2. Choose **Video** for an H.264 MP4 at up to 30 fps or **GIF** for a silent loop at up to 10 fps and 1280 pixels on the longest side. Snapquill remembers your last format. Searching for “gif” or “video” selects that format.
 3. Choose whether to show the pointer. For video, you can also turn on system audio. Click **Record** or press Return to start.
-4. Click Stop in the floating controls or menu bar, or press **⌥⇧⌘7** again. Choose a filename and location in the Save dialog. Recordings use the folder in Capture settings as the starting location and stay out of Recent.
+4. Click Stop in the floating controls or menu bar, or press **⌥⇧⌘7** again. Choose a filename and location in the Save dialog. Recordings use the folder in Capture settings as the starting location. When history is enabled, saved MP4s and GIFs appear in Recent. Discarding a recording leaves it out of history.
 
 ## Settings
 
 - **General** lets you follow the system appearance or choose Light or Dark, launch at login, and check screen recording access.
 - **Capture** controls the screenshot pointer, window shadows, clipboard, and automatic PNG saves to a folder of your choice.
-- **Preview & History** lets you choose between a floating preview, the editor, or neither. Set the preview corner and dismissal time here, and manage in-memory history.
+- **Preview & History** lets you choose between a floating preview, the editor, or neither. Set the preview corner and dismissal time, choose how long to keep captures, or clear history.
 - **Shortcuts** lets you assign a global shortcut to each capture mode. Click a shortcut, then press a key combination with ⌘, ⌥, or ⌃, or a function key. Escape cancels. Delete clears the assignment. If another app owns a shortcut, try a different combination.
 - **Updates** lets you check for a new version or enable daily checks. A blue dot beside Settings marks an available update. Save and close open editors and finish any recording. Choose **Update…**, then **Install Update** and **Install and Relaunch**. Snapquill downloads the correct ZIP for your Mac and verifies it before installation.
 
@@ -72,11 +72,15 @@ Type to filter actions in the menu. Use ↑ and ↓ to select, Return to run, an
 - **Hide details** — Choose the checkerboard and open the effect menu for Pixelate (**M**), Blur (**B**), or opaque Redact (**X**). Use Redact for sensitive information.
 - **Adjust** — Choose Select (**V**) to move an annotation, drag its handles, change its style, or delete it. Double-click a text label to edit it. Inserted images keep their proportions unless you hold Shift.
 - **Export** — Use ⌘Z to undo and ⇧⌘Z to redo. Press ⌘S to save a PNG or ⌘Return to copy and close. Closing the editor discards unsaved edits.
-- **Recent** — Click a thumbnail to edit the original, drag it to another app, or right-click for more actions.
+- **Recent** — The menu shows the eight newest captures. Choose **Show All** for the full gallery, newest first. Click a screenshot to edit the original or a recording to open it in your default app. Drag a capture to another app or right-click to save a copy or remove it from history.
 
 ## Privacy
 
-Snapquill uses the macOS screenshot utility and processes text locally with Vision. It removes its temporary capture file after reading it. Text captures go to the clipboard and skip image history. Recent keeps up to eight original images in memory. Clear it from the menu, disable it in settings, or quit the app.
+Snapquill uses the macOS screenshot utility and processes text locally with Vision. It removes its temporary capture file after reading it. Text captures go to the clipboard and skip image history. Opening an existing file in the editor does not add it to history.
+
+History is on by default and respects the existing **Keep recent captures** preference. Snapquill saves original screenshots, saved MP4s and GIFs, and small thumbnails in `~/Library/Application Support/org.snapquill.Snapquill/History/`. This works even when automatic PNG saving is off. History starts with new captures and does not import old exports.
+
+In **Settings → Preview & History**, choose 1, 7, 30 (default), or 90 days, or **Forever**. Snapquill removes expired copies while running and at the next launch. Recordings can take up considerable disk space. Clearing or turning off history removes history copies and thumbnails. Files you saved separately stay in place.
 
 Recordings use ScreenCaptureKit. System audio is off by default. Snapquill never records the microphone. Video encoding and GIF conversion happen locally. Snapquill removes the temporary recording files after you save or discard the result.
 

@@ -2,6 +2,38 @@ import SwiftUI
 import ServiceManagement
 import SnipCore
 
+extension KeyBinding {
+    var caps: [String] {
+        var labels: [String] = []
+        if modifiers.contains(.control) { labels.append("⌃") }
+        if modifiers.contains(.option) { labels.append("⌥") }
+        if modifiers.contains(.shift) { labels.append("⇧") }
+        if modifiers.contains(.command) { labels.append("⌘") }
+        return labels + [label]
+    }
+}
+
+struct Keycaps: View {
+    let labels: [String]
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(labels.indices, id: \.self) { i in
+                Text(labels[i])
+                    .font(.system(size: size * 0.63, weight: .medium, design: .rounded))
+                    .padding(.horizontal, 3)
+                    .frame(minWidth: size, minHeight: size)
+                    .foregroundStyle(.primary.opacity(0.76))
+                    .background(.primary.opacity(0.075), in: RoundedRectangle(cornerRadius: 4))
+            }
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(labels.joined())
+    }
+}
+
 struct SectionTitle: View {
     let title: String
     init(_ title: String) { self.title = title }

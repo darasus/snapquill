@@ -3,9 +3,15 @@ import SnipCore
 import Vision
 
 struct Shot: Identifiable {
-    let id = UUID()
-    let date = Date()
+    let id: UUID
+    let date: Date
     let image: CGImage
+
+    init(image: CGImage, id: UUID = UUID(), date: Date = Date()) {
+        self.id = id
+        self.date = date
+        self.image = image
+    }
 
     var dimensions: String { "\(image.width) × \(image.height)" }
     var displayImage: NSImage { NSImage(cgImage: image, size: .zero) }
