@@ -43,12 +43,23 @@ final class MovieWriter {
     private var lastVideoTime: CMTime?
     private(set) var frameCount = 0
 
-    init(url: URL, size: CGSize, systemAudio: Bool) throws {
+    // H.264 accepts a target bitrate on both Intel and Apple silicon. The generic
+    // AVVideoQualityKey raises an Objective-C exception on some AVC encoders.
+    static func bitRate(size: CGSize, fps: Int, quality: Double) -> Int {
+        let bitsPerPixel = quality >= 0.95 ? 0.22 : quality >= 0.75 ? 0.13 : 0.065
+        let target = size.width * size.height * Double(fps) * bitsPerPixel
+        return Int(min(80_000_000, max(256_000, target.rounded())))
+    }
+
+    init(url: URL, size: CGSize, systemAudio: Bool, quality: Double = 0.75, fps: Int = 30) throws {
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
-            AVVideoCompressionPropertiesKey: [AVVideoAllowFrameReorderingKey: false]
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAllowFrameReorderingKey: false,
+                AVVideoAverageBitRateKey: Self.bitRate(size: size, fps: fps, quality: quality)
+            ]
         ])
         audio = systemAudio ? AVAssetWriterInput(mediaType: .audio, outputSettings: [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,

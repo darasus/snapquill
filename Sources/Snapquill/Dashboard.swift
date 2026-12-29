@@ -9,6 +9,11 @@ extension CaptureMode {
         case .screen: return Color(nsColor: .systemTeal)
         case .text: return Color(nsColor: .systemOrange)
         case .record: return .red
+        case .unified: return .indigo
+        case .repeatArea: return .secondary
+        case .scroll: return .green
+        case .timer: return .orange
+        case .freeze: return .cyan
         }
     }
 }
@@ -17,22 +22,19 @@ struct Dashboard: View {
     @ObservedObject var controller: Controller
     @ObservedObject var history: CaptureHistory
     @ObservedObject var updates: Updates
-    @FocusState private var searching: Bool
     @Environment(\.colorScheme) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
-            search
-            Divider()
             VStack(spacing: 1) {
-                ForEach(controller.commands, id: \.self) { row($0) }
-                if controller.commands.isEmpty {
-                    Text("No matching actions").foregroundStyle(.secondary).frame(height: 60)
+                ForEach(CaptureMode.allCases, id: \.self) { mode in
+                    if mode == .unified { Divider().padding(.vertical, 3) }
+                    row(mode)
                 }
             }
             .padding(6)
-            if controller.query.isEmpty && !history.items.isEmpty { recent }
+            if !history.items.isEmpty { recent }
             Divider()
             footer
         }
@@ -40,35 +42,14 @@ struct Dashboard: View {
         .fixedSize(horizontal: false, vertical: true)
         .background((appearance == .dark ? Color(red: 0.115, green: 0.116, blue: 0.132) : .white).opacity(0.91))
         .environment(\.controlActiveState, .key)
-        .onAppear { searching = true }
-        .onChange(of: controller.menuSession) { searching = true }
     }
 
-    private var search: some View {
-        HStack(spacing: 9) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 14))
-            TextField("Search actions…", text: $controller.query)
-                .textFieldStyle(.plain).font(.system(size: 14))
-                .focused($searching).accessibilityLabel("Search actions")
-            if !controller.query.isEmpty {
-                Button { controller.query = ""; searching = true } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                }.buttonStyle(.plain).accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 15).frame(height: 42)
-    }
-
-    private func row(_ command: Command) -> some View {
-        let active = controller.selection == command
-        return Button { controller.perform(command) } label: {
+    private func row(_ mode: CaptureMode) -> some View {
+        let active = controller.selection == mode
+        return Button { controller.capture(mode) } label: {
             HStack(spacing: 10) {
-                if case let .capture(mode) = command {
-                    Image(systemName: mode.symbol).foregroundStyle(mode.tint).frame(width: 17)
-                } else {
-                    Image(systemName: icon(command)).foregroundStyle(.secondary).frame(width: 17)
-                }
-                Text(command.title).font(.system(size: 13, weight: .medium))
+                Image(systemName: mode.symbol).foregroundStyle(mode.tint).frame(width: 17)
+                Text(mode.rawValue).font(.system(size: 13, weight: .medium))
                 Spacer(minLength: 4)
             }
             .font(.system(size: 14, weight: .medium))
@@ -78,18 +59,8 @@ struct Dashboard: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? .isSelected : [])
-        .onHover { if $0 { controller.selection = command } }
+        .onHover { if $0 { controller.selection = mode } }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: active)
-    }
-
-    private func icon(_ command: Command) -> String {
-        switch command {
-        case .open: return "folder"
-        case .settings: return "gearshape"
-        case .updates: return "arrow.triangle.2.circlepath"
-        case .quit: return "power"
-        case .capture(let mode): return mode.symbol
-        }
     }
 
     private var footer: some View {
@@ -106,6 +77,12 @@ struct Dashboard: View {
             .buttonStyle(.plain).help("Settings")
             Divider().frame(height: 13).padding(.horizontal, 4)
             Menu {
+                DesktopButton(desktop: controller.desktop)
+                Button("Restore Preview", systemImage: "rectangle.on.rectangle") { controller.restorePreview() }
+                Button("Unlock All Pins", systemImage: "lock.open") { controller.unlockPins() }
+                Divider()
+                Button("Edit Video…", systemImage: "scissors") { controller.selectMovie() }
+                Button("Open Project…", systemImage: "doc") { controller.openProject() }
                 Button("Open Image…", systemImage: "folder") { controller.openImage() }.keyboardShortcut("o")
                 Button("Check for Updates…", systemImage: "arrow.triangle.2.circlepath") { controller.checkUpdates() }
                 Divider()
@@ -136,5 +113,14 @@ struct Dashboard: View {
                 }
             }.frame(width: 310, height: 43)
         }.padding(.horizontal, 13).padding(.top, 4).padding(.bottom, 12)
+    }
+}
+
+private struct DesktopButton: View {
+    @ObservedObject var desktop: DesktopCover
+    var body: some View {
+        Button(desktop.hidden ? "Show Desktop Icons" : "Hide Desktop Icons", systemImage: "menubar.dock.rectangle") {
+            desktop.toggle()
+        }
     }
 }

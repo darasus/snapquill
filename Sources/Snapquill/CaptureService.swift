@@ -2,6 +2,11 @@ import AppKit
 import SnipCore
 import Vision
 
+struct AppIssue: LocalizedError {
+    let errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+
 struct Shot: Identifiable {
     let id: UUID
     let date: Date
@@ -15,8 +20,22 @@ struct Shot: Identifiable {
 
     var dimensions: String { "\(image.width) × \(image.height)" }
     var displayImage: NSImage { NSImage(cgImage: image, size: .zero) }
+    var exportData: Data? {
+        guard ExportOptions.jpeg else { return png }
+        let quality = UserDefaults.standard.object(forKey: "quality") as? Double ?? 0.9
+        return NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: quality])
+    }
     var png: Data? {
         NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    }
+}
+
+enum ExportOptions {
+    static var jpeg: Bool { UserDefaults.standard.bool(forKey: "jpeg") }
+    static var template: String { UserDefaults.standard.string(forKey: "filename") ?? Files.template }
+    static var previewWidth: CGFloat { CGFloat(UserDefaults.standard.object(forKey: "previewWidth") as? Int ?? 316) }
+    static func name(_ date: Date = Date(), ext: String? = nil) -> String {
+        Files.name(at: date, template: template, ext: ext ?? (jpeg ? "jpg" : "png"))
     }
 }
 
@@ -33,8 +52,8 @@ enum CaptureFailure: LocalizedError {
                 If it’s already enabled, remove the old entry with − and use + to add the app at \(Bundle.main.bundleURL.path).
                 """
         case .failed: return "The screen capture failed. Check screen recording access and try again."
-        case .emptyText: return "No text found. Try selecting a larger area."
-        case .export: return "Couldn’t create the PNG image."
+        case .emptyText: return "No text or QR code found. Try selecting a larger area."
+        case .export: return "Couldn’t create the image."
         case .clipboard: return "Couldn’t copy to the clipboard."
         }
     }
@@ -70,7 +89,14 @@ enum CaptureService {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.automaticallyDetectsLanguage = true
-            try VNImageRequestHandler(cgImage: image).perform([request])
+            let codes = VNDetectBarcodesRequest()
+            codes.symbologies = [.qr]
+            let handler = VNImageRequestHandler(cgImage: image)
+            try? handler.perform([codes])
+            if let values = codes.results?.compactMap(\.payloadStringValue), !values.isEmpty {
+                return values.joined(separator: "\n")
+            }
+            try handler.perform([request])
             let text = request.results?.compactMap { $0.topCandidates(1).first?.string }
                 .joined(separator: "\n") ?? ""
             guard !text.isEmpty else { throw CaptureFailure.emptyText }

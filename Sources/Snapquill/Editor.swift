@@ -47,6 +47,7 @@ extension Mark.Tool {
 
 struct Editor: View {
     @ObservedObject var session: MarkupSession
+    @State private var resizeOpen = false
     @State private var backgroundOpen = false
     @State private var colorOpen = false
     @State private var arrowOpen = false
@@ -79,6 +80,15 @@ struct Editor: View {
             }
             .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: tool)
             .padding(.horizontal, 12).padding(.top, 6)
+            if tool == .crop {
+                Picker("Crop ratio", selection: $session.cropRatio) {
+                    Text("Free").tag(CGFloat.zero)
+                    Text("1:1").tag(CGFloat(1))
+                    Text("4:3").tag(CGFloat(4)/3)
+                    Text("16:9").tag(CGFloat(16)/9)
+                    Text("9:16").tag(CGFloat(9)/16)
+                }.pickerStyle(.segmented).frame(width: 330)
+            }
             CanvasHost(session: session).padding(22)
         }
         .frame(minWidth: 510, minHeight: 320)
@@ -94,6 +104,18 @@ struct Editor: View {
 
     private var imageTools: some View {
         HStack(spacing: 2) {
+            Menu {
+                Button("Save Editable Project…", systemImage: "doc.badge.plus") { session.saveProject() }
+                Button("Copy Text or QR Code", systemImage: "text.viewfinder") { session.recognizeImage() }
+                Divider()
+                Button("Resize…", systemImage: "arrow.up.left.and.arrow.down.right") { resizeOpen = true }
+                Button("Rotate Left", systemImage: "rotate.left") { session.apply(.counterclockwise) }
+                Button("Rotate Right", systemImage: "rotate.right") { session.apply(.clockwise) }
+                Button("Flip Horizontally", systemImage: "arrow.left.and.right") { session.apply(.horizontal) }
+                Button("Flip Vertically", systemImage: "arrow.up.and.down") { session.apply(.vertical) }
+            } label: { Image(systemName: "ellipsis.circle").frame(width: 24) }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Image and project")
+            .sheet(isPresented: $resizeOpen) { ResizeImage(session: session) }
             button(.crop)
             RoundButton("Insert Image…", Mark.Tool.image.symbol) { session.insertImage() }
             RoundButton("Background", "photo.on.rectangle", selected: !session.document.backdrop.colors.isEmpty) {
@@ -153,6 +175,17 @@ struct Editor: View {
                     }.frame(width: 40, height: 32).contentShape(Rectangle())
                 }.buttonStyle(.plain).help("Size and stroke").accessibilityLabel("Size and stroke")
                     .popover(isPresented: $widthOpen, arrowEdge: .bottom) { widthOptions }
+            }
+            if tool == .text {
+                Menu {
+                    ForEach(Mark.Typeface.allCases, id: \.self) { style in
+                        Button(style.rawValue) {
+                            session.typeface = style
+                            session.restyle { $0.typeface = style }
+                        }
+                    }
+                } label: { Image(systemName: "textformat").frame(width: 22) }
+                .menuStyle(.borderlessButton).fixedSize().help("Text style")
             }
             if tool == .arrow {
                 Button { arrowOpen.toggle() } label: {

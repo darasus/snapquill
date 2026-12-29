@@ -3,6 +3,10 @@ import XCTest
 @testable import SnipCore
 
 final class CoreTests: XCTestCase {
+    func testCaptureMenuOrder() {
+        XCTAssertEqual(CaptureMode.allCases, [.area, .window, .screen, .text, .record, .unified, .scroll, .repeatArea, .timer, .freeze])
+    }
+
     func testCaptureModes() {
         XCTAssertTrue(CaptureMode.area.arguments.contains("-s"))
         XCTAssertEqual(CaptureMode.area.arguments, CaptureMode.text.arguments)

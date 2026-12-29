@@ -4,11 +4,18 @@ import XCTest
 @testable import SnipCore
 
 final class RecordingTests: XCTestCase {
-    func testRecordingSearch() {
-        for query in ["record", "Video", "record gif", "mp4"] {
-            XCTAssertEqual(Command.matching(query), [.capture(.record)])
+    func testH264QualityAndFrameRateTargets() throws {
+        let size = CGSize(width: 1920, height: 1080)
+        let rates = [0.45, 0.75, 0.95].map { MovieWriter.bitRate(size: size, fps: 30, quality: $0) }
+        XCTAssertLessThan(rates[0], rates[1])
+        XCTAssertLessThan(rates[1], rates[2])
+        XCTAssertEqual(MovieWriter.bitRate(size: size, fps: 60, quality: 0.75), rates[1]*2)
+        for quality in [0.45, 0.75, 0.95] {
+            let movie = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+            defer { try? FileManager.default.removeItem(at: movie) }
+            let writer = try MovieWriter(url: movie, size: size, systemAudio: false, quality: quality)
+            writer.cancel()
         }
-        XCTAssertEqual(Command.matching("screen").first, .capture(.screen))
     }
 
     func testRetinaAndPortraitSizes() {
@@ -96,6 +103,11 @@ final class RecordingTests: XCTestCase {
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         let descriptions = try await XCTUnwrap(tracks.first).load(.formatDescriptions)
         XCTAssertEqual(descriptions.first?.mediaSubType.rawValue, kAudioFormatMPEG4AAC)
+        let mixed = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        defer { try? FileManager.default.removeItem(at: mixed) }
+        try await VideoEdit.combine(movie, microphone: movie, camera: nil, fps: 30, to: mixed)
+        let mixedTracks = try await AVURLAsset(url: mixed).loadTracks(withMediaType: .audio)
+        XCTAssertFalse(mixedTracks.isEmpty)
     }
 
     func testRecordingHistoryKeepsIndependentPlayableCopiesAndThumbnails() async throws {
@@ -164,5 +176,44 @@ final class RecordingTests: XCTestCase {
             let info = try XCTUnwrap(frame[kCGImagePropertyGIFDictionary as String] as? [String: Any])
             XCTAssertEqual(try XCTUnwrap(info[kCGImagePropertyGIFDelayTime as String] as? Double), seconds, accuracy: 0.01)
         }
+    }
+}
+
+extension RecordingTests {
+    func testVideoEditAndCameraComposition() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let src = dir.appendingPathComponent("source.mp4")
+        let writer = try MovieWriter(url: src, size: CGSize(width: 160,height: 96), systemAudio: false)
+        for i in 0..<30 {
+            try writer.append(frame(at: .init(value: Int64(i),timescale: 30),white: i>14),isAudio: false)
+            try await Task.sleep(for:.milliseconds(4))
+        }
+        _ = try await finish(writer, at: CMTime(seconds: 1,preferredTimescale: 30))
+        let movie = AVURLAsset(url: src)
+        var edit = VideoEdit()
+        edit.ratio = 1
+        edit.padding = 0.2
+        edit.zoom = 1.4
+        edit.blur = 3
+        edit.backdrop = 2
+        edit.start = 0.2
+        edit.end = 0.9
+        let comp = edit.composition(asset: movie, size: CGSize(width: 160,height: 96))
+        let out = dir.appendingPathComponent("edited.mp4")
+        try await VideoEdit.export(movie, composition: comp, range: edit.timeRange(duration: 1), to: out)
+        let exported = AVURLAsset(url: out)
+        let duration = try await exported.load(.duration)
+        XCTAssertEqual(duration.seconds,0.7,accuracy: 0.06)
+        let tracks = try await exported.loadTracks(withMediaType: .video)
+        let size = try await XCTUnwrap(tracks.first).load(.naturalSize)
+        XCTAssertEqual(size, CGSize(width: 160,height: 160))
+        let combined = dir.appendingPathComponent("camera.mp4")
+        try await VideoEdit.combine(src, microphone: nil, camera: out, fps: 30, to: combined)
+        let combinedTracks = try await AVURLAsset(url: combined).loadTracks(withMediaType: .video)
+        XCTAssertEqual(combinedTracks.count,1)
+        edit.start = 1
+        XCTAssertThrowsError(try edit.timeRange(duration: 1))
     }
 }

@@ -117,6 +117,7 @@ final class MarkupView: NSView, NSTextFieldDelegate {
                         width: max(1, session.weight / scale))
         if [.box, .line, .arrow, .ellipse].contains(mark.tool) { mark.dashed = session.dashed }
         mark.head = session.head
+        mark.typeface = session.typeface
         if mark.tool == .text { beginText(mark); return }
         if mark.tool == .counter {
             let last = session.document.marks.filter { $0.tool == .counter }.compactMap { Int($0.text) }.max() ?? 0
@@ -132,7 +133,7 @@ final class MarkupView: NSView, NSTextFieldDelegate {
         let field = NSTextField()
         field.placeholderString = "Text"
         field.stringValue = mark.text
-        field.font = .systemFont(ofSize: mark.width * scale * 6, weight: .bold)
+        field.font = NSFontManager.shared.convert(mark.font, toSize: mark.width * scale * 6)
         field.textColor = mark.color
         let rgb = mark.color.usingColorSpace(.sRGB) ?? .black
         let lightInk = rgb.redComponent * 0.21 + rgb.greenComponent * 0.72 + rgb.blueComponent * 0.07 > 0.55
@@ -207,7 +208,12 @@ final class MarkupView: NSView, NSTextFieldDelegate {
         } else if let tool = draft?.tool, let start = draft?.points.first {
             if tool == .pen || (tool == .highlight && !shift) { draft?.points.append(p) }
             else {
-                if shift {
+                if tool == .crop && session.cropRatio > 0 {
+                    let ratio = session.cropRatio
+                    let width = min(abs(p.x-start.x), abs(p.y-start.y)*ratio)
+                    p = CGPoint(x: start.x + (p.x < start.x ? -width : width),
+                                y: start.y + (p.y < start.y ? -width : width)/ratio)
+                } else if shift {
                     let dx = p.x - start.x, dy = p.y - start.y
                     if [.box, .fill, .ellipse].contains(tool) {
                         let side = min(abs(dx), abs(dy))

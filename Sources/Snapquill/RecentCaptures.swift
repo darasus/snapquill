@@ -6,19 +6,36 @@ struct RecentCaptures: View {
     @ObservedObject var controller: Controller
     @ObservedObject var history: CaptureHistory
 
+    @State private var filter: HistoryEntry.Kind?
+    private var visible: [HistoryEntry] { history.items.filter { filter == nil || $0.kind == filter } }
+
     var body: some View {
         if history.items.isEmpty {
             ContentUnavailableView("No Recent Captures", systemImage: "photo.on.rectangle.angled")
         } else {
+            VStack(spacing: 0) {
+                Picker("Capture type", selection: $filter) {
+                    Text("All").tag(nil as HistoryEntry.Kind?)
+                    Text("Images").tag(HistoryEntry.Kind.screenshot as HistoryEntry.Kind?)
+                    Text("Video").tag(HistoryEntry.Kind.video as HistoryEntry.Kind?)
+                    Text("GIF").tag(HistoryEntry.Kind.gif as HistoryEntry.Kind?)
+                }.labelsHidden().pickerStyle(.segmented).frame(width: 325).padding(.top, 14)
+                if visible.isEmpty {
+                    ContentUnavailableView("No Captures of This Type", systemImage: "photo.on.rectangle")
+                } else { grid }
+            }
+        }
+    }
+
+    private var grid: some View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 184), spacing: 16)], spacing: 20) {
-                    ForEach(history.items) { entry in
+                    ForEach(visible) { entry in
                         RecentCaptureButton(controller: controller, entry: entry, compact: false)
                     }
                 }
                 .padding(20)
             }
-        }
     }
 }
 
@@ -67,13 +84,19 @@ struct RecentCaptureButton: View {
             if entry.kind == .screenshot {
                 Button("Copy", systemImage: "doc.on.doc") { withShot { controller.copy($0) } }
                 Button("Save As…", systemImage: "square.and.arrow.down") { withShot { controller.save($0) } }
+                Button("Copy Text or QR Code", systemImage: "text.viewfinder") { withShot(controller.recognize) }
                 Button("Pin", systemImage: "pin") { withShot(controller.pin) }
             } else {
+                if entry.kind == .video {
+                    Button("Edit Video", systemImage: "scissors") { controller.editMovie(file) }
+                }
                 Button("Open", systemImage: "arrow.up.forward.app") { controller.openRecording(file) }
                 Button("Save As…", systemImage: "square.and.arrow.down") { saveRecording() }
             }
             Divider()
+            Button("Copy Share Link", systemImage: "icloud.and.arrow.up") { controller.share(file) }
             Button("Remove from History", systemImage: "trash", role: .destructive) {
+                controller.forgetPreview()
                 controller.history.remove(entry)
             }
         }
@@ -98,7 +121,7 @@ struct RecentCaptureButton: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [entry.kind == .gif ? .gif : .mpeg4Movie]
         panel.directoryURL = controller.folder
-        panel.nameFieldStringValue = (Files.name(at: entry.date) as NSString).deletingPathExtension + "." + entry.kind.rawValue
+        panel.nameFieldStringValue = ExportOptions.name(entry.date, ext: entry.kind.rawValue)
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {

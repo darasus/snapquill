@@ -10,6 +10,11 @@ extension CaptureMode {
         case .screen: return (kVK_ANSI_3, "3")
         case .text: return (kVK_ANSI_6, "6")
         case .record: return (kVK_ANSI_7, "7")
+        case .unified: return (kVK_ANSI_1, "1")
+        case .repeatArea: return (kVK_ANSI_2, "2")
+        case .scroll: return (kVK_ANSI_8, "8")
+        case .timer: return (kVK_ANSI_9, "9")
+        case .freeze: return (kVK_ANSI_0, "0")
         }
     }
 
@@ -20,6 +25,11 @@ extension CaptureMode {
         case .screen: return "display"
         case .text: return "text.viewfinder"
         case .record: return "record.circle"
+        case .unified: return "square.dashed.inset.filled"
+        case .repeatArea: return "repeat"
+        case .scroll: return "scroll"
+        case .timer: return "timer"
+        case .freeze: return "snowflake"
         }
     }
 }
