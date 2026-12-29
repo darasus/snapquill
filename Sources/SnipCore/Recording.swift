@@ -43,12 +43,12 @@ final class MovieWriter {
     private var lastVideoTime: CMTime?
     private(set) var frameCount = 0
 
-    init(url: URL, size: CGSize, systemAudio: Bool) throws {
+    init(url: URL, size: CGSize, systemAudio: Bool, quality: Double = 0.75) throws {
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
-            AVVideoCompressionPropertiesKey: [AVVideoAllowFrameReorderingKey: false]
+            AVVideoCompressionPropertiesKey: [AVVideoAllowFrameReorderingKey: false, AVVideoQualityKey: quality]
         ])
         audio = systemAudio ? AVAssetWriterInput(mediaType: .audio, outputSettings: [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,

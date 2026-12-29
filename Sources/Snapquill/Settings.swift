@@ -24,7 +24,7 @@ enum AppAppearance: String, CaseIterable {
 
 enum PreferencesPage: String, CaseIterable {
     case general = "General", capture = "Capture", preview = "Preview & History"
-    case shortcuts = "Shortcuts", updates = "Updates"
+    case shortcuts = "Shortcuts", sharing = "Sharing", updates = "Updates"
 
     var icon: String {
         switch self {
@@ -32,6 +32,7 @@ enum PreferencesPage: String, CaseIterable {
         case .capture: return "viewfinder"
         case .preview: return "rectangle.on.rectangle"
         case .shortcuts: return "keyboard"
+        case .sharing: return "icloud"
         case .updates: return "arrow.triangle.2.circlepath"
         }
     }
@@ -56,6 +57,11 @@ struct Preferences: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered: PreferencesPage?
     @State private var permission = false
+
+    @AppStorage("jpeg") private var jpeg = false
+    @AppStorage("quality") private var quality = 0.9
+    @AppStorage("filename") private var filename = Files.template
+    @AppStorage("previewWidth") private var previewWidth = 316
 
     private var page: PreferencesPage { controller.preferencesPage }
 
@@ -93,6 +99,7 @@ struct Preferences: View {
         case .capture: capture
         case .preview: preview
         case .shortcuts: shortcutSettings
+        case .sharing: SharingSettings()
         case .updates: UpdateSettings(updates: updates)
         }
     }
@@ -179,10 +186,26 @@ struct Preferences: View {
                 Divider()
                 SettingToggle("Include window shadows", isOn: $controller.shadows)
             }
+            SettingsGroup("Image export") {
+                SettingRow("Format") {
+                    Picker("Format", selection: $jpeg) {
+                        Text("PNG").tag(false)
+                        Text("JPEG").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 156)
+                }
+                if jpeg {
+                    SettingRow("Quality · \(Int(quality * 100))%") {
+                        Slider(value: $quality, in: 0.1...1, step: 0.05).frame(width: 156)
+                    }
+                }
+                SettingRow("Filename", detail: "Use {date} and {time}.") {
+                    TextField("Filename", text: $filename).frame(width: 215)
+                }
+            }
             SettingsGroup("After capture") {
                 SettingToggle("Copy to clipboard", isOn: $controller.autoCopy)
                 Divider()
-                SettingToggle("Save a PNG automatically", isOn: $controller.autoSave)
+                SettingToggle("Save automatically", isOn: $controller.autoSave)
                 Divider()
                 SettingRow("Save to") {
                     Button(action: chooseFolder) {
@@ -224,6 +247,14 @@ struct Preferences: View {
                     }.labelsHidden().frame(width: 156, alignment: .trailing)
                 }
                 Divider()
+                SettingRow("Preview size") {
+                    Picker("Size", selection: $previewWidth) {
+                        Text("Small").tag(284)
+                        Text("Medium").tag(316)
+                        Text("Large").tag(410)
+                    }.labelsHidden().frame(width: 156)
+                }
+                Divider()
                 SettingRow("Dismiss preview") {
                     Picker("Dismiss preview", selection: $controller.timeout) {
                         Text("Manually").tag(0)
@@ -245,7 +276,7 @@ struct Preferences: View {
                 Divider()
                 SettingRow(history.items.count == 1 ? "1 capture" : "\(history.items.count) captures") {
                     Button("Clear History…") {
-                        if confirmRemoval("Clear capture history?", action: "Clear History") { history.clear() }
+                        if confirmRemoval("Clear capture history?", action: "Clear History") { controller.forgetPreview(); history.clear() }
                     }.disabled(history.items.isEmpty)
                 }
             }
@@ -258,6 +289,7 @@ struct Preferences: View {
 
     private func setHistoryEnabled(_ enabled: Bool) {
         if enabled || confirmRemoval("Turn off history and remove all captures?", action: "Turn Off") {
+            if !enabled { controller.forgetPreview() }
             history.enabled = enabled
         }
     }

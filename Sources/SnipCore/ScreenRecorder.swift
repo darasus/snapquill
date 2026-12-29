@@ -20,20 +20,37 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
 
     public func record(displayID: CGDirectDisplayID, rect: CGRect, format: RecordingFormat,
                        cursor: Bool, systemAudio: Bool, movie: URL, excluding controlsID: CGWindowID,
+                       windowID: CGWindowID? = nil, fps: Int = 30, longestEdge: Int = 4096,
+                       quality: Double = 0.75, clicks: Bool = false,
+                       content suppliedContent: SCShareableContent? = nil,
                        started: @MainActor () -> Void, finishing: @MainActor () -> Void) async throws -> Int {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let content: SCShareableContent
+        if let suppliedContent { content = suppliedContent }
+        else { content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
         guard let display = content.displays.first(where: { $0.displayID == displayID }),
               CGRect(x: 0, y: 0, width: display.width, height: display.height).contains(rect) else {
             throw RecordingError.display
         }
         let controls = content.windows.filter { $0.windowID == controlsID }
-        let filter = SCContentFilter(display: display, excludingWindows: controls)
-        let size = format.dimensions(for: rect.size, scale: CGFloat(filter.pointPixelScale))
+        let filter: SCContentFilter
         let config = SCStreamConfiguration()
-        config.sourceRect = rect
+        let input: CGSize
+        if let windowID {
+            guard let window = content.windows.first(where: { $0.windowID == windowID }) else { throw RecordingError.display }
+            filter = SCContentFilter(desktopIndependentWindow: window)
+            input = window.frame.size
+            config.ignoreShadowsSingleWindow = true
+        } else {
+            filter = SCContentFilter(display: display, excludingWindows: controls)
+            input = rect.size
+            config.sourceRect = rect
+        }
+        let scale = min(CGFloat(filter.pointPixelScale), CGFloat(longestEdge)/max(input.width,input.height))
+        let size = format.dimensions(for: input, scale: scale)
+        if #available(macOS 15, *) { config.showMouseClicks = clicks && cursor }
         config.width = Int(size.width)
         config.height = Int(size.height)
-        config.minimumFrameInterval = CMTime(value: 1, timescale: format.frameRate)
+        config.minimumFrameInterval = CMTime(value: 1, timescale: format == .gif ? format.frameRate : CMTimeScale(fps))
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.showsCursor = cursor
         config.capturesAudio = systemAudio && format == .video
@@ -47,7 +64,7 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
             try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue)
         }
         try queue.sync {
-            writer = try MovieWriter(url: movie, size: size, systemAudio: config.capturesAudio)
+            writer = try MovieWriter(url: movie, size: size, systemAudio: config.capturesAudio, quality: quality)
         }
         do {
             try await stream.startCapture()

@@ -23,12 +23,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
             applyAppearance()
         }
     }
-    @Published var menuSession = UUID()
-    @Published var selection: Command? = .capture(.area)
-    @Published var query = "" {
-        didSet { selection = commands.first }
-    }
-    var commands: [Command] { Command.matching(query) }
+    @Published var selection: CaptureMode = .area
     @Published var busy = false
     @Published var corner = Corner(rawValue: UserDefaults.standard.string(forKey: "corner") ?? "") ?? .bottomRight {
         didSet { UserDefaults.standard.set(corner.rawValue, forKey: "corner") }
@@ -60,7 +55,10 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
 
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
-    private var preview: NSPanel?
+    let desktop = DesktopCover()
+    private var preview: FloatingPanel?
+    private enum PreviewContent { case image(Shot), movie(URL) }
+    private var lastPreview: PreviewContent?
     private var pins: [UUID: NSPanel] = [:]
     private var editors: [NSWindow: UUID] = [:]
     private var recording: RecordingSession?
@@ -140,28 +138,17 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     private func navigate(_ key: UInt16) -> Bool {
         switch Int(key) {
         case kVK_Escape:
-            if query.isEmpty { popover.performClose(nil) } else { query = "" }
+            popover.performClose(nil)
         case kVK_DownArrow, kVK_UpArrow:
-            let items = commands
-            guard !items.isEmpty else { return true }
-            let index = selection.flatMap { items.firstIndex(of: $0) } ?? 0
+            let items = CaptureMode.allCases
+            let index = items.firstIndex(of: selection) ?? 0
             let offset = Int(key) == kVK_DownArrow ? 1 : -1
             selection = items[(index + offset + items.count) % items.count]
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            if let selection { perform(selection) }
+            capture(selection)
         default: return false
         }
         return true
-    }
-
-    func perform(_ command: Command) {
-        switch command {
-        case .capture(let mode): capture(mode)
-        case .settings: openSettings()
-        case .updates: checkUpdates()
-        case .open: openImage()
-        case .quit: NSApp.terminate(nil)
-        }
     }
 
     @objc func checkUpdates() {
@@ -226,51 +213,86 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     }
 
     @objc private func toggle() {
+        if scrolling { scrolling = false; return }
+        if countdown { countdown = false; return }
         if let recording { recording.toggle(); return }
         if popover.isShown { popover.performClose(nil); return }
         guard let button = statusItem.button, let content = popover.contentViewController else { return }
-        query = ""
-        menuSession = UUID()
-        // Lay out the unfiltered menu before AppKit uses its height to anchor the popover.
+        selection = .area
+        // Include any recent captures when sizing the popover before AppKit anchors it.
         content.view.layoutSubtreeIfNeeded()
         popover.contentSize = content.view.fittingSize
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        content.view.window?.makeFirstResponder(nil)
     }
 
+    private var scrolling = false
+    private var countdown = false
+    private let picker = AreaPicker()
+
     func capture(_ mode: CaptureMode) {
+        if scrolling && mode == .scroll { scrolling = false; return }
         if mode == .record, let recording { recording.toggle(); return }
         guard !busy else { return }
         busy = true
-        let search = popover.isShown ? query : ""
+        let closingOverlay = popover.isShown || preview != nil
         popover.performClose(nil)
         dismiss()
         if mode == .record {
-            beginRecording(search: search)
+            beginRecording()
             return
         }
         Task {
             defer {
-                busy = false
+                if recording == nil { busy = false }
                 statusItem.button?.title = ""
                 statusItem.length = NSStatusItem.squareLength
             }
             do {
-                // Let the popover leave the screen before taking a still.
-                try await Task.sleep(for: .milliseconds(200))
+                if closingOverlay { try await Task.sleep(for: .milliseconds(150)) }
                 guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
                     throw CaptureFailure.permission
                 }
-                guard let image = try await CaptureService.capture(mode, pointer: pointer, shadows: shadows) else { return }
-                if mode == .text {
-                    statusItem.length = NSStatusItem.variableLength
-                    statusItem.button?.title = " Reading text…"
-                    let text = try await CaptureService.recognize(image)
-                    let board = NSPasteboard.general
-                    board.clearContents()
-                    guard board.setString(text, forType: .string) else { throw CaptureFailure.clipboard }
-                    toast("Text copied")
-                } else {
-                    accept(Shot(image: image))
+                switch mode {
+                case .window, .screen:
+                    if let image = try await CaptureService.capture(mode, pointer: pointer, shadows: shadows) {
+                        accept(Shot(image: image))
+                    }
+                case .repeatArea:
+                    guard let area = ScreenArea.last else { throw AppIssue("Select a capture area first.") }
+                    accept(Shot(image: try await area.frame()))
+                default:
+                    guard let choice = try await picker.pick(mode) else { return }
+                    if choice.action == .record { beginRecording(area: choice.area); return }
+                    if choice.delay > 0 {
+                        countdown = true
+                        defer { countdown = false }
+                        statusItem.length = NSStatusItem.variableLength
+                        for seconds in (1...choice.delay).reversed() {
+                            statusItem.button?.title = " \(seconds)s · Cancel"
+                            try await Task.sleep(for: .seconds(1))
+                            if !countdown { return }
+                        }
+                        statusItem.button?.title = ""
+                        statusItem.length = NSStatusItem.squareLength
+                    }
+                    if choice.action == .window {
+                        if let image = try await CaptureService.capture(.window, pointer: pointer, shadows: shadows) {
+                            accept(Shot(image: image))
+                        }
+                        return
+                    }
+                    ScreenArea.last = choice.area
+                    if choice.action == .scroll {
+                        try await scroll(choice)
+                    } else {
+                        // Live selections sample after the picker is gone. Freeze keeps the pre-selection pixels.
+                        let live = mode == .area || mode == .text
+                        if live { try await Task.sleep(for: .milliseconds(90)) }
+                        let image = (live || choice.delay > 0) ? try await choice.area.frame() : choice.image
+                        if choice.action == .text { try await copyText(image) }
+                        else { accept(Shot(image: image)) }
+                    }
                 }
             } catch is CancellationError {
                 return
@@ -278,13 +300,51 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         }
     }
 
-    private func beginRecording(search: String) {
-        let session = RecordingSession(status: statusItem, history: history)
+    private func scroll(_ choice: AreaChoice) async throws {
+        scrolling = true
+        defer { scrolling = false }
+        statusItem.length = NSStatusItem.variableLength
+        statusItem.button?.title = " Stop · Scroll slowly"
+        try await Task.sleep(for: .milliseconds(260))
+        let read = try await choice.area.reader()
+        var stitch = ScrollCapture(first: try await read(), horizontal: choice.horizontal)
+        while scrolling {
+            try await Task.sleep(for: .milliseconds(180))
+            guard scrolling else { break }
+            let frame = try await read()
+            guard scrolling else { break }
+            switch stitch.append(frame) {
+            case .limit: scrolling = false
+            case .lost: statusItem.button?.title = " Stop · Scroll back"
+            case .unchanged, .appended: statusItem.button?.title = " Stop · \(stitch.length) px"
+            }
+        }
+        guard stitch.count > 1 else {
+            throw AppIssue("No overlap detected. Scroll slowly in the selected direction and leave fixed headers outside the selection.")
+        }
+        guard let image = stitch.render() else { throw CaptureFailure.export }
+        accept(Shot(image: image))
+    }
+
+    func copyText(_ image: CGImage) async throws {
+        let text = try await CaptureService.recognize(image)
+        let board = NSPasteboard.general
+        board.clearContents()
+        guard board.setString(text, forType: .string) else { throw CaptureFailure.clipboard }
+        toast("Text copied")
+    }
+
+    func recognize(_ shot: Shot) {
+        Task {
+            do { try await copyText(shot.image) } catch { report(error) }
+        }
+    }
+
+    private func beginRecording(area: ScreenArea? = nil) {
+        let session = RecordingSession(status: statusItem, history: history, area: area, desktop: desktop)
         recording = session
         let saved = UserDefaults.standard.string(forKey: "recordingFormat") ?? ""
-        let format: RecordingFormat = search.localizedCaseInsensitiveContains("gif") ? .gif
-            : search.localizedCaseInsensitiveContains("video") || search.localizedCaseInsensitiveContains("mp4") ? .video
-            : RecordingFormat(rawValue: saved) ?? .video
+        let format = RecordingFormat(rawValue: saved) ?? .video
         Task {
             defer {
                 recording = nil
@@ -293,7 +353,15 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
             }
             do {
                 if let url = try await session.run(format: format, folder: folder) {
-                    toast(url.pathExtension.lowercased() == "gif" ? "GIF saved" : "Video saved")
+                    if afterCapture == "preview" {
+                        showRecording(url)
+                        if timeout > 0 {
+                            dismissal = Task {
+                                try? await Task.sleep(for: .seconds(timeout))
+                                if !Task.isCancelled { dismiss() }
+                            }
+                        }
+                    } else { toast(url.pathExtension.lowercased() == "gif" ? "GIF saved" : "Video saved") }
                 }
             } catch { report(error) }
         }
@@ -324,8 +392,8 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         let copied = autoCopy && copy(shot, close: false)
         if autoSave {
             do {
-                guard let data = shot.png else { throw CaptureFailure.export }
-                _ = try Files.save(data, to: folder, at: shot.date)
+                guard let data = shot.exportData else { throw CaptureFailure.export }
+                _ = try Files.save(data, to: folder, at: shot.date, template: ExportOptions.template, jpeg: ExportOptions.jpeg)
                 saved = true
                 message = copied ? "Copied and saved" : "Image saved"
             } catch { report(error) }
@@ -362,13 +430,13 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     func save(_ shot: Shot) -> Bool {
         popover.performClose(nil)
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png]
+        panel.allowedContentTypes = [ExportOptions.jpeg ? .jpeg : .png]
         panel.directoryURL = folder
-        panel.nameFieldStringValue = Files.name(at: shot.date)
+        panel.nameFieldStringValue = ExportOptions.name(shot.date)
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         do {
-            guard let png = shot.png else { throw CaptureFailure.export }
+            guard let png = shot.exportData else { throw CaptureFailure.export }
             try png.write(to: url, options: .atomic)
             toast("Image saved")
             return true
@@ -397,11 +465,31 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
     }
 
     private func showPreview(_ shot: Shot) {
+        lastPreview = .image(shot)
         let card = PreviewCard(shot: shot, controller: self)
         preview = floating(card, size: card.size)
     }
 
-    private func toast(_ text: String) {
+    private func showRecording(_ url: URL) {
+        dismiss()
+        lastPreview = .movie(url)
+        let w = ExportOptions.previewWidth
+        preview = floating(RecordingCard(url: url, controller: self), size: CGSize(width: w, height: w*0.56+58))
+    }
+
+    func restorePreview() {
+        popover.performClose(nil)
+        dismiss()
+        switch lastPreview {
+        case .image(let shot): showPreview(shot)
+        case .movie(let url) where FileManager.default.fileExists(atPath: url.path): showRecording(url)
+        default: toast("No preview available")
+        }
+    }
+
+    func forgetPreview() { dismiss(); lastPreview = nil }
+
+    func toast(_ text: String) {
         dismiss()
         let content = Label(text, systemImage: "checkmark.circle.fill")
             .font(.system(size: 14, weight: .medium))
@@ -414,11 +502,11 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         }
     }
 
-    private func floating<Content: View>(_ rootView: Content, size: NSSize) -> NSPanel {
+    private func floating<Content: View>(_ rootView: Content, size: NSSize) -> FloatingPanel {
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main!
         let frame = screen.visibleFrame
         let rect = NSRect(origin: corner.origin(in: frame, size: size), size: size)
-        let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
+        let panel = FloatingPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -427,6 +515,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         panel.level = .floating
         panel.isMovableByWindowBackground = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.swipe = { [weak self] in self?.dismiss() }
         panel.contentView = NSHostingView(rootView: rootView)
         panel.orderFrontRegardless()
         return panel
@@ -439,14 +528,27 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         let ratio = min(500 / CGFloat(shot.image.width), 440 / CGFloat(shot.image.height), 1)
         let size = CGSize(width: max(100, CGFloat(shot.image.width) * ratio),
                           height: max(60, CGFloat(shot.image.height) * ratio))
-        let panel = floating(PinnedShot(shot: shot) { [weak self] in
+        let panel = floating(PinnedShot(shot: shot, change: { [weak self] action in
+            guard let pin = self?.pins[id] else { return }
+            switch action {
+            case .size(let scale):
+                let w = size.width*scale, h = size.height*scale
+                pin.setFrame(CGRect(x: pin.frame.midX-w/2, y: pin.frame.midY-h/2, width: w, height: h), display: true)
+            case .opacity(let value): pin.alphaValue = value
+            case .lock: pin.ignoresMouseEvents = true
+            }
+        }) { [weak self] in
             self?.pins.removeValue(forKey: id)?.orderOut(nil)
         }, size: size)
+        panel.pinned = true
+        panel.swipe = nil
         panel.center()
         panel.setFrameOrigin(NSPoint(x: panel.frame.minX + CGFloat(pins.count % 6) * 24,
                                      y: panel.frame.minY - CGFloat(pins.count % 6) * 24))
         pins[id] = panel
     }
+
+    func unlockPins() { pins.values.forEach { $0.ignoresMouseEvents = false } }
 
     func openRecording(_ url: URL) {
         popover.performClose(nil)
@@ -471,13 +573,21 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
         return image
     }
 
+    func retainEditor(_ window: NSWindow) {
+        popover.performClose(nil)
+        editors[window] = UUID()
+        window.delegate = self
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         if window === recentWindow { recentWindow = nil }
         editors.removeValue(forKey: window)
     }
 
-    func edit(_ shot: Shot) {
+    func edit(_ shot: Shot) { edit(shot, project: nil) }
+
+    func edit(_ shot: Shot, project: MarkupDocument?) {
         popover.performClose(nil)
         if let editor = editors.first(where: { $0.value == shot.id })?.key {
             NSApp.activate()
@@ -494,6 +604,7 @@ final class Controller: NSObject, NSApplicationDelegate, ObservableObject, NSWin
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let session = MarkupSession(shot: shot, controller: self, window: window)
+        if let project { session.document = project }
         window.contentMinSize = CGSize(width: 520, height: 330)
         window.contentView = NSHostingView(rootView: Editor(session: session))
         window.center()

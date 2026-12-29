@@ -30,7 +30,21 @@ public struct Mark: Identifiable {
         self.text = text
     }
 
-    public var font: NSFont { .systemFont(ofSize: width * (tool == .counter ? 4.5 : 6), weight: .bold) }
+    public enum Typeface: String, CaseIterable, Codable {
+        case bold = "Bold", plain = "Regular", mono = "Monospaced", italic = "Italic", heavy = "Black"
+    }
+    public var typeface: Typeface = .bold
+    public var font: NSFont {
+        let size = width * 6
+        if tool == .counter { return .systemFont(ofSize: width*4.5, weight: .bold) }
+        switch typeface {
+        case .mono: return .monospacedSystemFont(ofSize: size, weight: .medium)
+        case .italic: return NSFontManager.shared.convert(.systemFont(ofSize: size), toHaveTrait: .italicFontMask)
+        case .plain: return .systemFont(ofSize: size)
+        case .bold: return .boldSystemFont(ofSize: size)
+        case .heavy: return .systemFont(ofSize: size, weight: .black)
+        }
+    }
 
     public var rect: CGRect {
         guard let a = points.first, let b = points.last else { return .zero }

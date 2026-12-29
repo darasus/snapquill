@@ -14,6 +14,8 @@ final class MarkupSession: NSResponder, ObservableObject, NSToolbarDelegate, NSM
     @Published var weight: CGFloat = 4
     @Published var dashed = false
     @Published var head: Mark.Head = .solid
+    @Published var typeface: Mark.Typeface = .bold
+    @Published var cropRatio: CGFloat = 0
     @Published var privacy: Mark.Tool = .pixelate
     weak var canvas: MarkupView?
 
@@ -44,6 +46,7 @@ final class MarkupSession: NSResponder, ObservableObject, NSToolbarDelegate, NSM
             color = mark.color
             weight = min(16, max(1, mark.width * (canvas?.scale ?? 1)))
             head = mark.head
+            typeface = mark.typeface
             dashed = mark.dashed
         }
     }
@@ -70,7 +73,7 @@ final class MarkupSession: NSResponder, ObservableObject, NSToolbarDelegate, NSM
     }
 
     private weak var window: NSWindow?
-    private weak var controller: Controller?
+    private(set) weak var controller: Controller?
     private let undoItem = NSToolbarItem(itemIdentifier: .init("Undo"))
     private let redoItem = NSToolbarItem(itemIdentifier: .init("Redo"))
     private let saveItem = NSToolbarItem(itemIdentifier: .init("Save"))

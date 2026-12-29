@@ -7,6 +7,16 @@ permissions:
   contents: read
 
 jobs:
+  sharing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: go vet ./... && go test -race ./...
+        working-directory: Sharing
+
   macos:
     runs-on: macos-26-intel
     timeout-minutes: 20
@@ -15,5 +25,13 @@ jobs:
         with:
           persist-credentials: false
       - run: swift test
+      - name: Capture the test app's own window
+        timeout-minutes: 3
+        run: |
+          bin="$(swift build --show-bin-path)"
+          objects=("$bin/SnipCore.o")
+          if [[ ! -f "${objects[0]}" ]]; then objects=("$bin"/SnipCore.build/*.swift.o); fi
+          swiftc -parse-as-library -I "$bin" -I "$bin/Modules" "${objects[@]}" Scripts/WindowCaptureCheck.swift -o "$bin/window-check"
+          "$bin/window-check"
       - run: ./Scripts/test-release.sh
       - run: ./Scripts/build.sh

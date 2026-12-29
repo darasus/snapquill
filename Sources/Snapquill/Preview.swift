@@ -5,8 +5,9 @@ struct PreviewCard: View {
     @ObservedObject var controller: Controller
 
     var size: CGSize {
-        let height = 300 * CGFloat(shot.image.height) / CGFloat(shot.image.width)
-        return CGSize(width: 316, height: min(max(height, 88), 300).rounded() + 63)
+        let w = ExportOptions.previewWidth
+        let height = (w-16) * CGFloat(shot.image.height) / CGFloat(shot.image.width)
+        return CGSize(width: w, height: min(max(height, 88), w-16).rounded() + 63)
     }
 
     var body: some View {
@@ -30,6 +31,7 @@ struct PreviewCard: View {
                     .font(.system(size: 12, weight: .medium)).monospacedDigit()
                     .foregroundStyle(.primary.opacity(0.75)).lineLimit(1).minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
+                PreviewIconButton("Copy Share Link", "icloud.and.arrow.up") { controller.share(shot) }
                 PreviewIconButton("Pin", "pin") { controller.pin(shot) }
                 PreviewIconButton("Annotate", "pencil.tip") { controller.edit(shot) }
                 PreviewIconButton("Save As…", "square.and.arrow.down") { controller.save(shot) }
@@ -52,7 +54,7 @@ struct PreviewCard: View {
     }
 }
 
-private struct PreviewIconButton: View {
+struct PreviewIconButton: View {
     let title: String
     let icon: String
     let compact: Bool
@@ -122,7 +124,9 @@ private struct PreviewGlass<S: InsettableShape>: ButtonStyle {
 }
 
 struct PinnedShot: View {
+    enum Change { case size(CGFloat), opacity(CGFloat), lock }
     let shot: Shot
+    let change: (Change) -> Void
     let close: () -> Void
     @State private var hover = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -135,5 +139,20 @@ struct PinnedShot: View {
             .overlay(alignment: .topLeading) {
                 if hover || voiceOver { PreviewIconButton("Unpin", "xmark", compact: true, action: close).padding(7) }
             }.onHover { hover = $0 }
+            .contextMenu {
+                Menu("Size") {
+                    ForEach([50,75,100,150,200,300], id: \.self) { value in
+                        Button("\(value)%") { change(.size(CGFloat(value)/100)) }
+                    }
+                }
+                Menu("Opacity") {
+                    ForEach([25,50,75,100], id: \.self) { value in
+                        Button("\(value)%") { change(.opacity(CGFloat(value)/100)) }
+                    }
+                }
+                Button("Click Through · Unlock in More") { change(.lock) }
+                Divider()
+                Button("Unpin", action: close)
+            }
     }
 }

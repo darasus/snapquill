@@ -3,7 +3,7 @@ import SwiftUI
 import SnipCore
 import UniformTypeIdentifiers
 
-private final class SelectionPanel: NSPanel {
+final class SelectionPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
@@ -14,15 +14,25 @@ final class RecordingSession {
     private let history: CaptureHistory
     private var selection: CheckedContinuation<RecordingSelection?, Never>?
     private var stopping = false
+    private var activeInputs: RecordingExtras?
 
-    init(status: NSStatusItem, history: CaptureHistory) {
+    private let desktop: DesktopCover
+    private let area: ScreenArea?
+
+    init(status: NSStatusItem, history: CaptureHistory, area: ScreenArea? = nil, desktop: DesktopCover) {
+        self.desktop = desktop
+        self.area = area
         self.status = status
         self.history = history
     }
 
     func toggle() {
         if selection != nil { choose(nil) }
-        else if !stopping { recorder.stop() }
+        else if !stopping {
+            stopping = true
+            activeInputs?.endCapture()
+            recorder.stop()
+        }
     }
 
     private func choose(_ result: RecordingSelection?) {
@@ -52,7 +62,10 @@ final class RecordingSession {
                 panel.hidesOnDeactivate = false
                 panel.level = .screenSaver
                 panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-                let content = NSHostingView(rootView: RecordingPicker(screen: screen, format: format) { [weak self] in
+                let display = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+                let region = area?.display == display && area?.displaySize == screen.frame.size ? area?.rect : nil
+                let content = NSHostingView(rootView: RecordingPicker(screen: screen, format: format,
+                                                                     selection: region) { [weak self] in
                     self?.choose($0)
                 })
                 content.safeAreaRegions = []
@@ -115,23 +128,58 @@ final class RecordingSession {
             status.length = NSStatusItem.squareLength
             try? FileManager.default.removeItem(at: directory)
         }
-        let frames = try await recorder.record(displayID: id, rect: choice.rect, format: choice.format,
-                                               cursor: choice.cursor, systemAudio: choice.audio,
-                                               movie: movie, excluding: CGWindowID(panel.windowNumber)) {
-            self.status.button?.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: "Stop recording")
-            self.status.button?.contentTintColor = .systemRed
-            self.status.button?.toolTip = "Stop recording"
-            panel.contentView = NSHostingView(rootView: RecordingControls(format: choice.format, started: Date()) { [weak self] in
-                self?.toggle()
-            })
-        } finishing: {
-            self.stopping = true
-            panel.orderOut(nil)
-            self.status.button?.image = original
-            self.status.button?.contentTintColor = nil
-            self.status.length = NSStatusItem.variableLength
-            self.status.button?.title = choice.format == .gif ? " Creating GIF…" : " Saving…"
-            self.status.button?.toolTip = "Finishing recording"
+        let extras = RecordingExtras(choice: choice, desktop: desktop, directory: directory)
+        let frames: Int
+        do {
+            try await extras.prepare()
+            guard !stopping else {
+                try await extras.stop()
+                return nil
+            }
+            frames = try await recorder.record(displayID: id, rect: choice.rect, format: choice.format,
+                                               cursor: choice.cursor && !extras.drawsPointer, systemAudio: choice.audio,
+                                               movie: movie, excluding: CGWindowID(panel.windowNumber),
+                                               windowID: choice.windowID, fps: choice.options.fps,
+                                               longestEdge: choice.options.longestEdge, quality: choice.options.quality,
+                                               clicks: choice.options.clicks && choice.format == .video && choice.windowID != nil) {
+                guard !self.stopping else { return }
+                self.activeInputs = extras
+                extras.start()
+                self.status.button?.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: "Stop recording")
+                self.status.button?.contentTintColor = .systemRed
+                self.status.button?.toolTip = "Stop recording"
+                panel.contentView = NSHostingView(rootView: RecordingControls(format: choice.format, started: Date()) { [weak self] in
+                    self?.toggle()
+                })
+            } finishing: {
+                self.stopping = true
+                extras.endCapture()
+                self.activeInputs = nil
+                panel.orderOut(nil)
+                self.status.button?.image = original
+                self.status.button?.contentTintColor = nil
+                self.status.length = NSStatusItem.variableLength
+                self.status.button?.title = choice.format == .gif ? " Creating GIF…" : " Saving…"
+                self.status.button?.toolTip = "Finishing recording"
+            }
+        } catch {
+            try? await extras.stop()
+            throw error
+        }
+        do {
+            try await extras.stop()
+            if choice.format == .video {
+                let ready = try await extras.render(movie)
+                return await save(ready, in: folder)
+            }
+        } catch {
+            NSApp.activate()
+            let alert = NSAlert()
+            alert.messageText = "Couldn’t finish recording effects"
+            alert.informativeText = error.localizedDescription + " You can still save the original screen track without camera, microphone or effects."
+            alert.addButton(withTitle: "Save Original…")
+            alert.addButton(withTitle: "Discard")
+            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         }
         if choice.format == .gif {
             let gif = directory.appendingPathComponent("recording.gif")
@@ -155,7 +203,7 @@ final class RecordingSession {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [file.pathExtension == "gif" ? .gif : .mpeg4Movie]
         panel.directoryURL = folder
-        panel.nameFieldStringValue = (Files.name() as NSString).deletingPathExtension + "." + file.pathExtension
+        panel.nameFieldStringValue = ExportOptions.name(ext: file.pathExtension)
         panel.title = "Save Recording"
         NSApp.activate()
         while true {

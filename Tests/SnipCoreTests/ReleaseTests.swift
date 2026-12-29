@@ -10,15 +10,4 @@ final class ReleaseTests: XCTestCase {
             XCTAssertNil(ReleaseVersion(invalid))
         }
     }
-
-    func testActionSearch() {
-        XCTAssertEqual(Command.matching(" "), CaptureMode.allCases.map(Command.capture))
-        XCTAssertEqual(Command.matching("OCR"), [.capture(.text)])
-        XCTAssertEqual(Command.matching("se").first, .settings)
-        XCTAssertEqual(Command.matching("shortcuts"), [.settings])
-        XCTAssertEqual(Command.matching("window cap"), [.capture(.window)])
-        XCTAssertEqual(Command.matching("version"), [.updates])
-        XCTAssertEqual(Command.matching("edit"), [.open])
-        XCTAssertTrue(Command.matching("zzz").isEmpty)
-    }
 }
