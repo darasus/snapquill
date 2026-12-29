@@ -4,6 +4,20 @@ import XCTest
 @testable import SnipCore
 
 final class RecordingTests: XCTestCase {
+    func testH264QualityAndFrameRateTargets() throws {
+        let size = CGSize(width: 1920, height: 1080)
+        let rates = [0.45, 0.75, 0.95].map { MovieWriter.bitRate(size: size, fps: 30, quality: $0) }
+        XCTAssertLessThan(rates[0], rates[1])
+        XCTAssertLessThan(rates[1], rates[2])
+        XCTAssertEqual(MovieWriter.bitRate(size: size, fps: 60, quality: 0.75), rates[1]*2)
+        for quality in [0.45, 0.75, 0.95] {
+            let movie = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+            defer { try? FileManager.default.removeItem(at: movie) }
+            let writer = try MovieWriter(url: movie, size: size, systemAudio: false, quality: quality)
+            writer.cancel()
+        }
+    }
+
     func testRetinaAndPortraitSizes() {
         let size = CGSize(width: 2560, height: 1440)
         XCTAssertEqual(RecordingFormat.video.dimensions(for: size, scale: 2), CGSize(width: 4096, height: 2304))

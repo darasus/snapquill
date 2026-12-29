@@ -64,7 +64,8 @@ public final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @
             try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue)
         }
         try queue.sync {
-            writer = try MovieWriter(url: movie, size: size, systemAudio: config.capturesAudio, quality: quality)
+            writer = try MovieWriter(url: movie, size: size, systemAudio: config.capturesAudio,
+                                     quality: quality, fps: Int(config.minimumFrameInterval.timescale))
         }
         do {
             try await stream.startCapture()
